@@ -41,7 +41,8 @@ early stopping / 超參數選擇；超參數只能看 dev task（URDU 的 *-UR �
 ### URDU（UR）
 
 300 / 20 / 80，與論文一致。UR 從來不是 target，是調超參數用的 dev 語料（另一個是 MELD 的 EN-EN）。
-最初只用 URDU 選出 lr 1e-3；之後改為 URDU + MELD 共同選擇，最終 lr = 3e-4（見下方「已知問題」）。
+最初只用 URDU 選出 lr 1e-3；之後改為 URDU + MELD 共同選擇。換成 [14] 的 PEFT 後重新選擇，最終 lr = 3e-4
+（見文末「架構對齊論文引用的 baseline [14]」）。
 
 ### CaFE（FR）
 
@@ -170,6 +171,11 @@ backbone 與 PEFT 種類完全相同。讀過 [14] 的論文與程式碼後發�
    `runs_dev/layerwise/selection.json`。
 2. **選 lr**：新架構下重跑 `scripts/tune_on_urdu.sh` 與 `scripts/tune_lr_on_meld.sh`，規則同前：
    score = (URDU val 平均 + MELD val) / 2。
-3. **凍結 `configs/train.yaml`**，然後先跑目標為德文的三個 task：`bash scripts/run_target.sh DE 0 1 2 3`
-   （3 tasks × 6 systems × 5 seeds = 90 runs）。
+   **結果（2026-11-30）**：score 1e-4 69.51、**3e-4 70.12**、1e-3 70.04、3e-3 61.72 → lr 3e-4。
+   前三名差距在雜訊內，依規則選 3e-4（MELD 5 seeds 標準差也最小，±0.5）。新架構下 lr 1e-3 不再於 MELD
+   崩塌（41.3，舊架構為 25.0）；只有 3e-3 仍崩（25.9）。
+3. **已凍結 `configs/train.yaml`（2026-11-30）**：PEFT 照 [14]、feature_layer EN 4 / CN 5 / DE 3 / FR 1、
+   lr 3e-4、3000 steps、patience null、class_weighted_ce false、deterministic true。
+   先跑目標為德文的三個 task：`bash scripts/run_target.sh DE 5 4`（3 tasks × 6 systems × 5 seeds = 90 runs）。
+   GPU 只用 5、4 號，不用 0 號。
 4. 結果不論與論文差多少，都不回頭調整設定。
