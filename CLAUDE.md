@@ -177,7 +177,6 @@ backbone 與 PEFT 種類完全相同。讀過 [14] 的論文與程式碼後發�
 3. **已凍結 `configs/train.yaml`（2026-11-30）**：PEFT 照 [14]、feature_layer EN 4 / CN 5 / DE 3 / FR 1、
    lr 3e-4、3000 steps、patience null、class_weighted_ce false、deterministic true。
    先跑目標為德文的三個 task：`bash scripts/run_target.sh DE 5 4`（3 tasks × 6 systems × 5 seeds = 90 runs）。
-   GPU 只用 5、4 號，不用 0 號。
 4. 結果不論與論文差多少，都不回頭調整設定。
 
 ## 正式結果：目標 DE、凍結設定（[14] PEFT + feature_layer），2026-12-01，5 seeds，test UAR
@@ -216,3 +215,11 @@ URDU 資料夾 + 檔名字母、MELD CSV），以及音訊（可解碼、取樣�
    FR backbone 只用於 FR→DE 與 FR→CN；FR→CN 尚未跑過，可作為修正版的乾淨檢驗，所以必須在跑 CN 目標前決定。
 2. **sampler 診斷**：加一個只供分析的系統「B2 + hierarchical sampler」（不進主表、不改任何設定），
    檢驗 Proposed < B2 是否來自 sampler。
+
+## GPU 使用（2026-12-01 更新）
+
+- **之後使用 GPU 0、1、2、3（4 × RTX 4090 24GB）**：`--gpus 0 1 2 3` / `bash scripts/run_target.sh FR 0 1 2 3`。
+  記憶體足夠（截斷在 ≤5 層；math SDPA 訓練時 attention 約多 1GB）。務必 `export CUDA_DEVICE_ORDER=PCI_BUS_ID`。
+- 目標 DE 的 90 個 run 是在 GPU 5 / 4（Blackwell）上跑的。確定性只保證同一型號 GPU 可重現；
+  若之後重跑 DE（例如修正 FR 層數後），整列改在 0–3 上跑，讓同一張表的 run 都在同型號 GPU 上。
+- GPU 確定性已在 4090 上驗證過（同 seed 兩次 ce / grad norm 完全相同）。
