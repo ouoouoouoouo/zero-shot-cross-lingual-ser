@@ -72,7 +72,8 @@ EN→DE 的訓練集：`n_train` 20,164（= 論文 20,165 − MELD 缺檔 1 句�
 
 - 各語言 train split 的 speaker 數：EN（MELD）249、CN 10、FR 12、UR 27。
 - 由論文三組 task 的 #Spk 可推得「MELD + URDU = 266」，我們是 249 + 27 = 276。
-  若論文的 URDU 算整個語料的 38 位，MELD 需為 228；若只算 train 的 27 位，MELD 需為 239。兩者都找不到可依據的規則。
+  若論文的 URDU 算資料集說明的 38 位，MELD 需為 228；若只算 train 的 27 位，MELD 需為 239。兩者都找不到可依據的規則。
+  （稽核確認 URDU 檔名中整個語料只有 29 個 speaker 編號。）
 - MELD speaker 名稱統一大小寫 / 空白後仍為 249；其中 101 位在 train 只出現 1–2 次，另有 `All`（多人同時說話）。
 - **決定：照實保留，不為湊數字自訂過濾規則。** speaker 數只影響 speaker 對抗分類器的類別數，
   不影響情緒標籤、切分與 `n_train`。報告中註明 #Spk 與論文不同及原因不明。
@@ -206,7 +207,19 @@ backbone 與 PEFT 種類完全相同。讀過 [14] 的論文與程式碼後發�
 `python scripts/audit_data.py`：對五個 manifest 檢查數量（split × label，對照完整 4 類語料的已知數量）、
 speaker、**從原始來源重新推導的標籤**（EMO-DB 檔名字元、CAMEO metadata、ESD 資料夾 + 檔案編號範圍、
 URDU 資料夾 + 檔名字母、MELD CSV），以及音訊（可解碼、取樣率、長度、靜音、跨 split 的完全相同檔案）。
-輸出 `data/audit/report.txt`、`problems.csv`，有問題時 exit 1。結果待在伺服器上執行。
+輸出 `data/audit/report.txt`、`problems.csv`，有問題時 exit 1。
+
+**伺服器結果（2026-12-01）**：五個語料的數量與標籤全部通過（從原始來源重推的標籤 100% 一致；
+ESD 的編號順序 Neutral / Angry / Happy / Sad / Surprise 各 350 已確認）。CN、DE、FR 完全無問題。
+
+- **MELD**：198 句短於 0.3 s（最短 0.06 s）；25 組完全相同的音檔，多數在 test 內且部分標籤互相矛盾
+  （例：test dia100_utt10 sad = dia100_utt11 neutral）；1 組跨 split（待確認是哪兩個 split）；test 有一段 305 s。
+  皆為 MELD 原始發行版的特性，照論文保留不處理。MELD test 在 protocol 中完全不使用（EN 不是 target），
+  只用到 train 與 val。
+- **URDU**：檔名只有 29 個 speaker 編號（SF1–SF11、SM1–SM7、SM17–SM27；SM8–SM16 不存在），
+  論文 / 資料集說明為 38 位。speaker 與情緒高度綁定（如 SM5 72 句 neutral、SM24 / SM25 只有 sad、SM4 只有 angry），
+  speaker 對抗在 URDU 上等於部分對抗情緒；hierarchical sampler 又讓 URDU 佔每個 batch 約 1/4。
+  這是「Proposed 未勝過 B2」的候選解釋之一（假設，未驗證）。原始取樣率 44.1 kHz，載入時重取樣。
 
 ### 待決定（跑 FR / CN 目標之前）
 

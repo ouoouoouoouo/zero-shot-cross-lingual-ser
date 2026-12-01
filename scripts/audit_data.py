@@ -224,8 +224,11 @@ def audit_lang(lang, protocol, manifest_dir, check_audio):
     dup_groups = [g for g in hashes.values() if len(g) > 1]
     cross = [g for g in dup_groups if len({r["split"] for r in g}) > 1]
     say(f"  identical audio files: {len(dup_groups)} groups, {len(cross)} spanning different splits")
-    for g in dup_groups[:10]:
-        say("    " + " = ".join(f"{r['split']}/{r['utt_id']}({r['label']})" for r in g))
+    show = lambda g: "    " + " = ".join(f"{r['split']}:{r['utt_id']}({r['label']})" for r in g)
+    for g in cross:                                   # always list every cross-split group
+        say(show(g) + "   <- spans splits")
+    for g in [g for g in dup_groups if g not in cross][:10]:
+        say(show(g))
     for g in dup_groups:
         for r in g:
             problem(lang, r, "identical audio content: " + ", ".join(x["utt_id"] for x in g if x is not r))
