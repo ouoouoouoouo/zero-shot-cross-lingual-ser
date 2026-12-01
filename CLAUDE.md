@@ -251,6 +251,10 @@ python scripts/select_layer_finetuned.py                                        
 python scripts/jobs.py sensitivity | python scripts/launch.py --gpus 0 1 2 3 --logdir logs/sens
 ```
 
+**進度與預估時間**：`python scripts/eta.py logs/batch_1201 --spec sampler-diag DE layer-dev target FR target CN`
+（之後的批次 launcher 會存 `jobs.txt` 與 `ledger.tsv`，不需要 `--spec`）。依已完成 run 的實際耗時推算，
+並列出每個輸出資料夾預計完成的時間。事前粗估（未實測）：每個 Table 2 run 約 10–20 分鐘，整批 354 個約 15–30 小時。
+
 ## GPU 使用（2026-12-01 更新）
 
 - **之後使用 GPU 0、1、2、3（4 × RTX 4090 24GB）**：`--gpus 0 1 2 3` / `bash scripts/run_target.sh FR 0 1 2 3`。
