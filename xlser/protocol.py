@@ -24,11 +24,15 @@ class LeakageError(RuntimeError):
     """Target-language data reached a stage it must not see."""
 
 
+NOT_IN_HASH = ("dev_tasks", "analysis_systems")   # never part of Table 2
+
+
 def protocol_sha256(protocol):
     """Fingerprint of everything that defines a Table 2 run. Content-based, so
-    comments / formatting do not matter, and `dev_tasks` (never in Table 2) is
-    excluded so adding a dev check does not invalidate finished runs."""
-    core = {k: v for k, v in protocol.items() if k != "dev_tasks" and not k.startswith("_")}
+    comments / formatting do not matter, and `dev_tasks` / `analysis_systems`
+    (never in Table 2) are excluded so adding a dev check or a diagnostic
+    system does not invalidate finished runs."""
+    core = {k: v for k, v in protocol.items() if k not in NOT_IN_HASH and not k.startswith("_")}
     return hashlib.sha256(json.dumps(core, sort_keys=True).encode()).hexdigest()
 
 
@@ -59,6 +63,7 @@ class RunPlan:
     task: str
     system: str
     dev: bool
+    analysis: bool
     source: str
     target: str
     non_target: tuple
@@ -81,6 +86,7 @@ class RunPlan:
         langs = lambda rows: sorted({r["lang"] for r in rows})
         return {
             "dev": self.dev,
+            "analysis": self.analysis,
             "zero_shot": self.zero_shot,
             "target": self.target,
             "train": langs(self.train),
@@ -105,7 +111,11 @@ def build_plan(protocol, task, system, manifest_dir="data/manifests", backbone=N
     if not dev and task not in protocol["tasks"]:
         raise KeyError(f"unknown task {task}; choose from {list(protocol['tasks']) + list(protocol['dev_tasks'])}")
     t = protocol["dev_tasks" if dev else "tasks"][task]
-    sysc = protocol["systems"][system]
+    analysis = system in protocol.get("analysis_systems", {})
+    if not analysis and system not in protocol["systems"]:
+        raise KeyError(f"unknown system {system}; choose from "
+                       f"{list(protocol['systems']) + list(protocol.get('analysis_systems', {}))}")
+    sysc = protocol["analysis_systems" if analysis else "systems"][system]
     source, target = t["source"], t["target"]
     non_target = tuple(l for l in protocol["corpora"] if l not in (source, target))
     roles = {"source": (source,), "non_target": non_target, "target": (target,)}
@@ -123,7 +133,7 @@ def build_plan(protocol, task, system, manifest_dir="data/manifests", backbone=N
     test = [r for r in target_rows if r["split"] == "test"]
 
     plan = RunPlan(
-        task=task, system=system, dev=dev, source=source, target=target, non_target=non_target,
+        task=task, system=system, dev=dev, analysis=analysis, source=source, target=target, non_target=non_target,
         train_langs=train_langs, zero_shot=zero_shot,
         backbone=backbone or protocol["backbones"][source],
         sampler=sysc["sampler"], supcon=sysc["supcon"], spkadv=sysc["spkadv"],

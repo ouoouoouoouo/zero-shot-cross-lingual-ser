@@ -201,7 +201,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--task", required=True)
     ap.add_argument("--system", required=True,
-                    choices=["baseline1", "baseline2", "proposed", "proposed_no_spk", "proposed_no_supcon", "upper_bound"])
+                    help="a system of protocol.yaml `systems` (Table 2) or `analysis_systems` (diagnostics)")
     ap.add_argument("--protocol", default="configs/protocol.yaml")
     ap.add_argument("--hparams", default="configs/train.yaml")
     ap.add_argument("--manifest-dir", default="data/manifests")
@@ -249,7 +249,8 @@ def main(argv=None):
         tracker = wandb.init(
             project=a.wandb_project, entity=a.wandb_entity, group=a.task, job_type=a.system,
             name=f"{a.task}_{run_name}", dir=str(out),
-            tags=[a.task, a.system, "dev" if plan.dev else "zero-shot" if plan.zero_shot else "upper-bound"],
+            tags=[a.task, a.system, "dev" if plan.dev else "analysis" if plan.analysis
+                  else "zero-shot" if plan.zero_shot else "upper-bound"],
             config={"task": a.task, "system": a.system, "backbone": plan.backbone, "tag": a.tag,
                     "protocol_sha256": plan.protocol_sha256, "hparams_sha256": hp_sha, "audit": audit, **hp})
 
@@ -276,6 +277,7 @@ def main(argv=None):
         result["target_all_supplementary"] = uar_f1(yt, yp, n)
 
     summary = {"task": a.task, "system": a.system, "backbone": plan.backbone, "tag": a.tag, "dev": plan.dev,
+               "analysis": plan.analysis,
                "protocol_sha256": plan.protocol_sha256, "hparams_sha256": hp_sha, "git_commit": git_commit(), "hparams": hp, "audit": audit,
                **train_info, **result}
     (out / "run.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False))

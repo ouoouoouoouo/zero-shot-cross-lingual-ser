@@ -1,0 +1,120 @@
+"""Print training commands, one per line, for scripts/launch.py.
+
+    python scripts/jobs.py target FR target CN sampler-diag DE layer-dev \\
+        | python scripts/launch.py --gpus 0 1 2 3 --logdir logs/batch_1201
+
+Kinds (jobs are printed in the order given; within a kind, seeds are the outer loop):
+  target T        Table 2: the three tasks with target T x 6 systems x seeds 0-4      -> runs/
+  sampler-diag T  diagnostic: baseline2 and baseline2_hier (Baseline 2 with the
+                  hierarchical sampler) on the tasks with target T, seeds 0-4;
+                  both on the same GPU type so the seed pairing is clean          -> runs_diag/
+  layer-dev       sensitivity analysis, step 1 (dev data only): every backbone x
+                  candidate layer as upper_bound on URDU (X-UR) and MELD (X-EN),
+                  seeds 0-1                                                        -> runs_dev_layer/
+  sensitivity     sensitivity analysis, step 2: every Table 2 task whose source
+                  backbone's layer changed under the fine-tuned selection
+                  (runs_dev_layer/selection_finetuned.json), 6 systems x seeds 0-4  -> runs_sens/
+
+Fine-tuned layer selection (fixed 2026-12-01, before any FR- or CN-target result was seen):
+  candidates LAYERS below; for backbone X and layer L, upper_bound on X-UR and X-EN with
+  every other hyper-parameter frozen (lr 3e-4, ...); checkpoint chosen on that corpus' val
+  split as always; score(L) = 1/2 (UR test UAR + MELD test UAR), each averaged over the two
+  seeds (UR and EN are never Table 2 targets, so their test splits are dev data); pick the
+  highest score, ties -> lower layer (scripts/select_layer_finetuned.py).
+"""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import yaml
+
+SYSTEMS = ["baseline1", "baseline2", "proposed", "proposed_no_spk", "proposed_no_supcon", "upper_bound"]
+SEEDS = [0, 1, 2, 3, 4]
+LAYERS = [1, 2, 3, 4, 5, 6, 8, 10, 12]
+DEV_SEEDS = [0, 1]
+BACKBONES = ["EN", "CN", "DE", "FR"]
+
+
+def cmd(task, system, seed, out, project, extra="", tag="", wandb=True):
+    s = f"python -m xlser.train --task {task} --system {system} --out {out} --set seed={seed}{extra}"
+    if tag:
+        s += f" --tag {tag}"
+    if wandb:
+        s += f" --wandb --wandb-project {project}"
+    return s
+
+
+def tasks_with_target(protocol, target):
+    t = [k for k, v in protocol["tasks"].items() if v["target"] == target]
+    if not t:
+        sys.exit(f"no Table 2 task with target {target}")
+    return t
+
+
+def target_jobs(protocol, target, wandb):
+    return [cmd(t, s, seed, "runs", "zero-shot-xling-ser", wandb=wandb)
+            for seed in SEEDS for t in tasks_with_target(protocol, target) for s in SYSTEMS]
+
+
+def sampler_diag_jobs(protocol, target, wandb):
+    return [cmd(t, s, seed, "runs_diag", "zero-shot-xling-ser-diag", wandb=wandb)
+            for seed in SEEDS for t in tasks_with_target(protocol, target) for s in ("baseline2", "baseline2_hier")]
+
+
+def layer_dev_jobs(protocol, wandb):
+    jobs = []
+    for seed in DEV_SEEDS:
+        for bb in BACKBONES:
+            for layer in LAYERS:
+                for corpus in ("UR", "EN"):
+                    task = f"{bb}-{corpus}"
+                    assert task in protocol["dev_tasks"], task
+                    jobs.append(cmd(task, "upper_bound", seed, "runs_dev_layer", "zero-shot-xling-ser-dev",
+                                    extra=f" feature_layer={layer}", tag=f"L{layer}", wandb=wandb))
+    return jobs
+
+
+def sensitivity_jobs(protocol, wandb, selection="runs_dev_layer/selection_finetuned.json"):
+    path = Path(selection)
+    if not path.exists():
+        sys.exit(f"{path} missing: run scripts/select_layer_finetuned.py first")
+    new = json.loads(path.read_text())["feature_layer"]
+    frozen = yaml.safe_load(open("configs/train.yaml"))["feature_layer"]
+    changed = {bb for bb in BACKBONES if new[bb] != frozen[bb]}
+    print(f"# layers frozen {frozen} -> fine-tuned selection {new}; changed: {sorted(changed) or 'none'}",
+          file=sys.stderr)
+    return [cmd(t, s, seed, "runs_sens", "zero-shot-xling-ser-sens", extra=f" feature_layer={new[v['source']]}",
+                wandb=wandb)
+            for seed in SEEDS for t, v in protocol["tasks"].items() if v["source"] in changed for s in SYSTEMS]
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("spec", nargs="+", help="target T | sampler-diag T | layer-dev | sensitivity")
+    ap.add_argument("--no-wandb", action="store_true")
+    a = ap.parse_args(argv)
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from xlser.protocol import load_protocol
+    protocol = load_protocol("configs/protocol.yaml")
+    wandb = not a.no_wandb
+
+    jobs, spec = [], list(a.spec)
+    while spec:
+        kind = spec.pop(0)
+        if kind == "target":
+            jobs += target_jobs(protocol, spec.pop(0), wandb)
+        elif kind == "sampler-diag":
+            jobs += sampler_diag_jobs(protocol, spec.pop(0), wandb)
+        elif kind == "layer-dev":
+            jobs += layer_dev_jobs(protocol, wandb)
+        elif kind == "sensitivity":
+            jobs += sensitivity_jobs(protocol, wandb)
+        else:
+            sys.exit(f"unknown job kind {kind}")
+    print("\n".join(jobs))
+    print(f"# {len(jobs)} jobs", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

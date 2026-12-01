@@ -221,13 +221,35 @@ ESD 的編號順序 Neutral / Angry / Happy / Sad / Surprise 各 350 已確認�
   speaker 對抗在 URDU 上等於部分對抗情緒；hierarchical sampler 又讓 URDU 佔每個 batch 約 1/4。
   這是「Proposed 未勝過 B2」的候選解釋之一（假設，未驗證）。原始取樣率 44.1 kHz，載入時重取樣。
 
-### 待決定（跑 FR / CN 目標之前）
+### 決定（2026-12-01，在看到任何 FR / CN 目標結果之前）
 
-1. **FR feature_layer**：(a) 嚴格維持，FR 列附註說明；或 (b) 事後修正選層規則（例如改用「微調後」的 dev 表現選層，
-   四個 backbone 一起重選，不只改 FR），明確標為「因觀察到 DE 結果而做的事後修正」，兩個版本都報告。
-   FR backbone 只用於 FR→DE 與 FR→CN；FR→CN 尚未跑過，可作為修正版的乾淨檢驗，所以必須在跑 CN 目標前決定。
-2. **sampler 診斷**：加一個只供分析的系統「B2 + hierarchical sampler」（不進主表、不改任何設定），
-   檢驗 Proposed < B2 是否來自 sampler。
+使用者選擇：**主結果不動，另做敏感度分析**；**執行 sampler 診斷**。
+
+**主結果**：`configs/train.yaml` 維持凍結（FR feature_layer = 1），照原樣跑完 9 個 task，這是事先登記的結果。
+
+**敏感度分析：用「微調後」的 dev 表現重新選層**（規則寫在 `scripts/jobs.py`、`scripts/select_layer_finetuned.py`，
+本 commit 即為事先登記）：
+1. 候選層 L ∈ {1, 2, 3, 4, 5, 6, 8, 10, 12}，四個 backbone 全部重選（不只 FR，避免只挑壞的改）。
+2. 對每個 backbone X、每個 L：在 URDU（X-UR）與 MELD（X-EN，新增 dev task CN-EN / DE-EN / FR-EN）上跑
+   upper_bound，seed 0、1；其他超參數全部沿用凍結值（lr 3e-4 不重調，讓這個分析只改「層」一個因素）。
+3. checkpoint 照常用該語料的 val 選；score(L) = ½（URDU test UAR + MELD test UAR），各自對 seed 取平均。
+   UR、EN 都不是 target，它們的 test 屬於 dev 資料。最高分者勝，平手取較低層。
+4. 層數有變的 backbone，其所有 Table 2 task 以 6 系統 × 5 seeds 重跑到 `runs_sens/`，與主結果並列，
+   明確標示為「因觀察到 DE 結果而做的事後敏感度分析」。FR→CN 尚未被看過，是新規則的乾淨檢驗。
+
+**sampler 診斷**：新增只供分析的系統 `baseline2_hier`（B2 + hierarchical sampler，無 SupCon、無 speaker 對抗），
+放在 protocol 的 `analysis_systems`，不計入 protocol hash（已驗證德文 90 個 run 的 hash 不變，仍為 617c5af8…）。
+在 DE 的 3 個 task 上與 baseline2 一起重跑（各 5 seeds，30 runs，GPU 0–3），放 `runs_diag/`。
+同一型號 GPU 上兩者才能同 seed 配對比較；主表的 B2 在 Blackwell 上，不拿來配對。
+
+**執行（GPU 0–3，一個佇列跑完）**：
+```bash
+python scripts/jobs.py sampler-diag DE layer-dev target FR target CN \
+    | python scripts/launch.py --gpus 0 1 2 3 --logdir logs/batch_1201        # 30 + 144 + 90 + 90 = 354 runs
+python scripts/analyze_target.py runs_diag --target DE                          # sampler 診斷
+python scripts/select_layer_finetuned.py                                        # 微調後選層
+python scripts/jobs.py sensitivity | python scripts/launch.py --gpus 0 1 2 3 --logdir logs/sens
+```
 
 ## GPU 使用（2026-12-01 更新）
 

@@ -49,6 +49,10 @@ dev_tasks:
   CN-UR: {source: CN, target: UR}
   DE-UR: {source: DE, target: UR}
   FR-UR: {source: FR, target: UR}
+  # every backbone on MELD, for the fine-tuned layer sensitivity analysis (2026-12-01)
+  CN-EN: {source: CN, target: EN}
+  DE-EN: {source: DE, target: EN}
+  FR-EN: {source: FR, target: EN}
 
 # What each stage may see. `target` never appears in a zero-shot stage.
 #   train / sampler / speaker-id map / normalisation : `train_langs`
@@ -63,3 +67,9 @@ systems:
   proposed_no_spk:  {train_langs: [source, non_target], sampler: hierarchical, supcon: true,  spkadv: false}
   proposed_no_supcon: {train_langs: [source, non_target], sampler: hierarchical, supcon: false, spkadv: true}
   upper_bound:      {train_langs: [target],             sampler: random,       supcon: false, spkadv: false, zero_shot: false}
+
+# Post-hoc diagnostic systems (2026-12-01): never in Table 2 and excluded from protocol_sha256.
+# baseline2_hier isolates the sampler: Baseline 2 with the proposed method's hierarchical
+# cross-lingual sampler, no SupCon, no speaker-adversarial loss.
+analysis_systems:
+  baseline2_hier:   {train_langs: [source, non_target], sampler: hierarchical, supcon: false, spkadv: false}

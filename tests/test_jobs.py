@@ -1,0 +1,65 @@
+import json
+import subprocess
+import sys
+
+import yaml
+
+from conftest import ROOT
+
+sys.path.insert(0, str(ROOT / "scripts"))
+import jobs  # noqa: E402
+
+
+def test_job_counts(protocol):
+    assert len(jobs.target_jobs(protocol, "DE", False)) == 3 * 6 * 5
+    diag = jobs.sampler_diag_jobs(protocol, "DE", False)
+    assert len(diag) == 3 * 2 * 5 and all("--out runs_diag" in j for j in diag)
+    dev = jobs.layer_dev_jobs(protocol, False)
+    assert len(dev) == 4 * len(jobs.LAYERS) * 2 * len(jobs.DEV_SEEDS)
+    assert all("--system upper_bound" in j and "--out runs_dev_layer" in j for j in dev)
+    # dev jobs only ever train / evaluate on UR or EN, never a Table 2 target
+    targets = {v["target"] for v in protocol["tasks"].values()}
+    assert not any(f"-{t} " in j.split("--task ")[1][:6] + " " for j in dev for t in targets)
+
+
+def test_sensitivity_reruns_only_changed_backbones(protocol, tmp_path):
+    frozen = yaml.safe_load(open(ROOT / "configs/train.yaml"))["feature_layer"]
+    new = dict(frozen, FR=frozen["FR"] + 3)
+    sel = tmp_path / "sel.json"
+    sel.write_text(json.dumps({"feature_layer": new}))
+    js = jobs.sensitivity_jobs(protocol, False, selection=sel)
+    fr_tasks = [t for t, v in protocol["tasks"].items() if v["source"] == "FR"]
+    assert len(js) == len(fr_tasks) * 6 * 5
+    assert all(f"feature_layer={new['FR']}" in j and "--out runs_sens" in j for j in js)
+
+
+def test_finetuned_layer_selection_rule(tmp_path):
+    """score = mean(UR test, MELD test); highest wins; ties -> lower layer."""
+    best = {"EN": 6, "CN": 3, "DE": 3, "FR": 4}
+    for bb in jobs.BACKBONES:
+        for L in jobs.LAYERS:
+            for corpus in ("UR", "EN"):
+                for seed in jobs.DEV_SEEDS:
+                    score = 80.0 if L == best[bb] else 60.0
+                    if bb == "DE" and L == 5:
+                        score = 80.0                      # tie with layer 3 -> 3 must win
+                    d = tmp_path / f"{bb}-{corpus}" / f"upper_bound_seed{seed}_L{L}"
+                    d.mkdir(parents=True)
+                    (d / "run.json").write_text(json.dumps({
+                        "task": f"{bb}-{corpus}", "dev": True, "tag": f"L{L}",
+                        "best_val_mean_uar": 50.0, "target_test": {"uar": score}}))
+    out = subprocess.run([sys.executable, str(ROOT / "scripts/select_layer_finetuned.py"), str(tmp_path)],
+                         cwd=ROOT, capture_output=True, text=True)
+    assert out.returncode == 0, out.stdout + out.stderr
+    sel = json.loads((tmp_path / "selection_finetuned.json").read_text())
+    assert sel["feature_layer"] == best
+
+
+def test_finetuned_layer_selection_refuses_incomplete(tmp_path):
+    d = tmp_path / "EN-UR" / "upper_bound_seed0_L1"
+    d.mkdir(parents=True)
+    (d / "run.json").write_text(json.dumps({"task": "EN-UR", "dev": True, "tag": "L1",
+                                            "best_val_mean_uar": 50.0, "target_test": {"uar": 50.0}}))
+    out = subprocess.run([sys.executable, str(ROOT / "scripts/select_layer_finetuned.py"), str(tmp_path)],
+                         cwd=ROOT, capture_output=True, text=True)
+    assert out.returncode != 0 and not (tmp_path / "selection_finetuned.json").exists()

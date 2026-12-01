@@ -95,3 +95,17 @@ def test_protocol_hash_ignores_dev_tasks_only(protocol):
 def test_dev_tasks_reject_zero_shot_systems(protocol, manifests):
     with pytest.raises(ValueError):
         build_plan(protocol, "EN-UR", "proposed", manifests)
+
+
+def test_analysis_system_is_isolated_and_outside_the_hash(protocol, manifests):
+    import copy
+    from xlser.protocol import protocol_sha256
+    p = build_plan(protocol, "EN-DE", "baseline2_hier", manifests)
+    assert p.analysis and p.zero_shot and p.sampler == "hierarchical" and not (p.supcon or p.spkadv)
+    assert "DE" not in p.train_langs and {r["lang"] for r in p.test} == {"DE"}
+    q = copy.deepcopy(protocol)
+    q["analysis_systems"]["something_else"] = {"train_langs": ["source"], "sampler": "random",
+                                               "supcon": False, "spkadv": False}
+    assert protocol_sha256(q) == protocol["_sha256"]
+    with pytest.raises(KeyError):
+        build_plan(protocol, "EN-DE", "no_such_system", manifests)

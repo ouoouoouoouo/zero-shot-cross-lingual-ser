@@ -11,6 +11,11 @@
        P  - B2           proposed beats plain multilingual training
        P  - noSupCon     effect of the supervised contrastive loss
        P  - noSpk        effect of speaker-adversarial learning
+   and, when the diagnostic system is present (runs_diag/):
+       B2hier - B2       effect of the hierarchical sampler alone
+       P  - B2hier       effect of the two losses given the hierarchical sampler
+   Pair only runs from the same directory / GPU type (different GPU models do not
+   reproduce the same trajectory for a seed).
    reported as mean ± std, number of seeds with a positive difference, and a
    paired t-test p-value (n = 5 is small; treat p as a rough guide only).
 3. Source-side diagnostics (training languages only): val UAR per training
@@ -30,11 +35,14 @@ from scipy.stats import ttest_rel
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from xlser.protocol import load_protocol  # noqa: E402
 
-SYSTEMS = ["baseline1", "baseline2", "proposed", "proposed_no_spk", "proposed_no_supcon", "upper_bound"]
-SHORT = {"baseline1": "B1", "baseline2": "B2", "proposed": "P", "proposed_no_spk": "noSpk",
-         "proposed_no_supcon": "noSupCon", "upper_bound": "UB"}
+SYSTEMS = ["baseline1", "baseline2", "baseline2_hier", "proposed", "proposed_no_spk", "proposed_no_supcon",
+           "upper_bound"]
+SHORT = {"baseline1": "B1", "baseline2": "B2", "baseline2_hier": "B2hier", "proposed": "P",
+         "proposed_no_spk": "noSpk", "proposed_no_supcon": "noSupCon", "upper_bound": "UB"}
 CLAIMS = [("baseline2", "baseline1"), ("proposed", "baseline2"),
-          ("proposed", "proposed_no_supcon"), ("proposed", "proposed_no_spk")]
+          ("proposed", "proposed_no_supcon"), ("proposed", "proposed_no_spk"),
+          ("baseline2_hier", "baseline2"),      # diagnostic: effect of the hierarchical sampler alone
+          ("proposed", "baseline2_hier")]       # diagnostic: effect of the two losses given that sampler
 
 
 def hp_hash(hp):
@@ -91,6 +99,8 @@ def main():
         print(f"\n  seed-paired differences (positive = first system better)")
         print(f"  {'comparison':18s} | {'test UAR':>24s} | {'all-target UAR':>24s}")
         for x, y in CLAIMS:
+            if not (metric(task, x, "target_test") and metric(task, y, "target_test")):
+                continue
             cells = []
             for key in ("target_test", "target_all_supplementary"):
                 mx, my = metric(task, x, key), metric(task, y, key)
