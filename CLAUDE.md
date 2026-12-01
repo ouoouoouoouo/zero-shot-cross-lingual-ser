@@ -179,3 +179,33 @@ backbone 與 PEFT 種類完全相同。讀過 [14] 的論文與程式碼後發�
    先跑目標為德文的三個 task：`bash scripts/run_target.sh DE 5 4`（3 tasks × 6 systems × 5 seeds = 90 runs）。
    GPU 只用 5、4 號，不用 0 號。
 4. 結果不論與論文差多少，都不回頭調整設定。
+
+## 正式結果：目標 DE、凍結設定（[14] PEFT + feature_layer），2026-12-01，5 seeds，test UAR
+
+| Task | B1 | B2 | Proposed | w/o SpkAdv | w/o SupCon | Upper Bound |
+|---|---|---|---|---|---|---|
+| EN→DE | 55.88 ± 7.7 (52.23) | 74.63 ± 5.6 (88.19) | 76.67 ± 3.9 (94.64) | 73.67 ± 6.2 (92.66) | 78.04 ± 7.8 (90.87) | 96.92 ± 1.9 (97.22) |
+| CN→DE | 83.12 ± 5.3 (85.42) | 96.53 ± 2.4 (88.54) | 90.55 ± 4.5 (94.44) | 92.21 ± 2.6 (91.67) | 92.35 ± 5.6 (88.89) | 98.93 ± 1.0 (97.22) |
+| FR→DE | 38.38 ± 4.1 (73.91) | 77.13 ± 6.3 (80.95) | 66.95 ± 3.8 (88.89) | 73.98 ± 1.4 (86.31) | 66.35 ± 3.8 (83.53) | 76.04 ± 2.2 (95.44) |
+
+括號內為論文數字。
+
+- **重現**：EN / CN backbone 的 Upper Bound 與 Baseline 1 都對上論文（舊架構時偏低 6–18 分）；
+  B2 ≫ B1（多語訓練有效，+13 至 +39）。
+- **未重現**：Proposed 沒有贏 B2（EN +2.0、CN −6.0、FR −10.2）；三個 proposed 變體彼此差距在 seed 雜訊內，
+  SupCon / speaker 對抗的效果沒有出現。
+- **異常一：FR backbone 那一列全部偏低，連 Upper Bound 都只有 76（論文 95；EN / CN backbone 為 97 / 99）。**
+  最可能原因是 FR 的 feature_layer = 1：截斷在第 1 層只剩一層可微調。選層用的是凍結 backbone 的線性 probe，
+  看不到微調能力；FR 選第 1 層的領先又在雜訊內。**此異常是看了 DE 結果才發現的**，任何修正都屬事後修正。
+- **異常二：B2（隨機 batch）> 三個 proposed 變體（hierarchical sampler）。** 三個變體彼此相近，差異來源較可能是
+  sampler 而非兩個 loss：hierarchical 讓 URDU（300 句）、CaFE（420 句）與 ESD、MELD 各佔約 1/4，小語料被重複
+  60–90 次，而與 EMO-DB 最像的演出語料 ESD 從約 56% 降到約 25%。
+- 分析腳本：`python scripts/analyze_target.py runs --target DE`（同 seed 配對差、整個目標語料的補充評估、來源端 val）。
+
+### 待決定（跑 FR / CN 目標之前）
+
+1. **FR feature_layer**：(a) 嚴格維持，FR 列附註說明；或 (b) 事後修正選層規則（例如改用「微調後」的 dev 表現選層，
+   四個 backbone 一起重選，不只改 FR），明確標為「因觀察到 DE 結果而做的事後修正」，兩個版本都報告。
+   FR backbone 只用於 FR→DE 與 FR→CN；FR→CN 尚未跑過，可作為修正版的乾淨檢驗，所以必須在跑 CN 目標前決定。
+2. **sampler 診斷**：加一個只供分析的系統「B2 + hierarchical sampler」（不進主表、不改任何設定），
+   檢驗 Proposed < B2 是否來自 sampler。
