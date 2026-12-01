@@ -13,3 +13,4 @@ missfont.log
 *.out
 *.toc
 *.synctex.gz
+data/audit/

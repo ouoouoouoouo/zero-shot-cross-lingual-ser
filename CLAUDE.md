@@ -202,6 +202,13 @@ backbone 與 PEFT 種類完全相同。讀過 [14] 的論文與程式碼後發�
   60–90 次，而與 EMO-DB 最像的演出語料 ESD 從約 56% 降到約 25%。
 - 分析腳本：`python scripts/analyze_target.py runs --target DE`（同 seed 配對差、整個目標語料的補充評估、來源端 val）。
 
+### 資料稽核（2026-12-01 加入）
+
+`python scripts/audit_data.py`：對五個 manifest 檢查數量（split × label，對照完整 4 類語料的已知數量）、
+speaker、**從原始來源重新推導的標籤**（EMO-DB 檔名字元、CAMEO metadata、ESD 資料夾 + 檔案編號範圍、
+URDU 資料夾 + 檔名字母、MELD CSV），以及音訊（可解碼、取樣率、長度、靜音、跨 split 的完全相同檔案）。
+輸出 `data/audit/report.txt`、`problems.csv`，有問題時 exit 1。結果待在伺服器上執行。
+
 ### 待決定（跑 FR / CN 目標之前）
 
 1. **FR feature_layer**：(a) 嚴格維持，FR 列附註說明；或 (b) 事後修正選層規則（例如改用「微調後」的 dev 表現選層，
