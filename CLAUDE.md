@@ -276,11 +276,11 @@ DE 在 GPU 5 / 4（Blackwell），FR、CN 在 GPU 0–3（4090）。括號內為
 - **未重現**：Proposed > B2（我們平均 −3.3，論文 +9.1）。P < B2 於 6 / 9 task，打平 2 個（EN→DE、DE→CN），
   只有 FR→CN 明確較好（test +3.74、5/5；全語料 +3.48、5/5）。兩個 loss 的消融差距多在 seed 雜訊內
   （P − w/o SupCon 平均 −0.85，P − w/o SpkAdv 平均 −1.56；論文分別為 +5.40、+2.15）。
-- 給教授的 LaTeX 對照表（UAR、Macro-F1 兩張，論文數字已與 PDF 逐格核對）：
-  `python scripts/latex_table.py runs > reports/known_results.tex`（從 run.json 產生，四捨五入到小數 1 位）。
-  repo 內目前的版本是由 `reports/table2_summary.json`（上表 collect_results 輸出，平均只到小數 2 位）產生的預覽，
-  尾數剛好是 5 的少數格子可能差 0.1，以伺服器上從 run.json 重產的版本為準。
-  敏感度分析：`python scripts/latex_table.py runs_sens --setting "fine-tuned layer selection, post hoc"`。
+- 給教授的 LaTeX 對照表（UAR、Macro-F1 兩張，論文數字已與 PDF 逐格核對）：`reports/known_results.tex` / `.pdf`，
+  2026-12-02 在伺服器上用 `python scripts/latex_table.py runs > reports/known_results.tex` 從 run.json 產生（小數 1 位，
+  四捨五入）。先前由上表（小數 2 位）產生的預覽有 7 格差 0.1（尾數剛好是 5 的格子），已改用此版。
+  伺服器上重產過這個檔之後要 pull，先 `git checkout -- reports/known_results.tex`。
+  敏感度分析：`python scripts/latex_table.py runs_sens --setting "fine-tuned layer selection, post hoc" > reports/table_sens.tex`。
 
 ### sampler 診斷結果（2026-12-02，`runs_diag/`，GPU 0–3，同 seed 配對）
 

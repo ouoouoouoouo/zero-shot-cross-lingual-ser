@@ -11,7 +11,7 @@
 % ================================================================
 % Zero-shot cross-lingual SER (Mi, Ma & Toda, arXiv:2606.06200)
 % Table 2：復現 vs 論文，9 個 task × 6 個系統（UAR、Macro-F1 各一張）
-% 復現為 5 seeds 平均；由 scripts/latex_table.py 產生，來源：reports/table2_summary.json（彙總值，平均已四捨五入）
+% 復現為 5 seeds 平均；由 scripts/latex_table.py 產生，來源：runs/*/*/run.json
 % ================================================================
 \begin{table}[t]
 \centering
@@ -26,10 +26,10 @@
 \multirow{2}{*}{EN$\to$DE} & Repro. & 55.9\pmstd{7.7} & 74.6\pmstd{5.6} & 76.7\pmstd{3.9} & 73.7\pmstd{6.2} & \textbf{78.0}\pmstd{7.8} & 96.9\pmstd{1.9} \\
  & Paper & 52.2 & 88.2 & \textbf{94.6} & 92.7 & 90.9 & 97.2 \\
 \addlinespace[2pt]
-\multirow{2}{*}{CN$\to$DE} & Repro. & 83.1\pmstd{5.3} & \textbf{96.5}\pmstd{2.4} & 90.6\pmstd{4.5} & 92.2\pmstd{2.6} & 92.4\pmstd{5.6} & 98.9\pmstd{1.0} \\
+\multirow{2}{*}{CN$\to$DE} & Repro. & 83.1\pmstd{5.3} & \textbf{96.5}\pmstd{2.4} & 90.5\pmstd{4.5} & 92.2\pmstd{2.6} & 92.4\pmstd{5.6} & 98.9\pmstd{1.0} \\
  & Paper & 85.4 & 88.5 & \textbf{94.4} & 91.7 & 88.9 & 97.2 \\
 \addlinespace[2pt]
-\multirow{2}{*}{FR$\to$DE} & Repro. & 38.4\pmstd{4.1} & \textbf{77.1}\pmstd{6.3} & 67.0\pmstd{3.8} & 74.0\pmstd{1.4} & 66.4\pmstd{3.8} & 76.0\pmstd{2.2} \\
+\multirow{2}{*}{FR$\to$DE} & Repro. & 38.4\pmstd{4.1} & \textbf{77.1}\pmstd{6.3} & 67.0\pmstd{3.8} & 74.0\pmstd{1.4} & 66.3\pmstd{3.8} & 76.0\pmstd{2.2} \\
  & Paper & 73.9 & 81.0 & \textbf{88.9} & 86.3 & 83.5 & 95.4 \\
 \midrule
 \multirow{2}{*}{EN$\to$FR} & Repro. & 30.0\pmstd{6.7} & \textbf{60.4}\pmstd{4.7} & 55.4\pmstd{3.8} & 59.2\pmstd{7.5} & 56.3\pmstd{6.4} & 88.3\pmstd{5.6} \\
@@ -72,22 +72,22 @@ MELD: 2 corrupt/missing files of the official release excluded (train 8{,}244, d
 \toprule
 \textbf{Task} & & \textbf{Baseline 1} & \textbf{Baseline 2} & \textbf{Proposed} & \textbf{w/o $L_{\mathrm{SpkAdv}}$} & \textbf{w/o $L_{\mathrm{SupCLR}}$} & \textbf{Upper Bound} \\
 \midrule
-\multirow{2}{*}{EN$\to$DE} & Repro. & 52.9\pmstd{8.6} & 72.6\pmstd{6.7} & 75.3\pmstd{4.5} & 71.9\pmstd{7.5} & \textbf{76.5}\pmstd{9.4} & 96.8\pmstd{2.3} \\
+\multirow{2}{*}{EN$\to$DE} & Repro. & 52.9\pmstd{8.6} & 72.5\pmstd{6.7} & 75.3\pmstd{4.5} & 71.9\pmstd{7.5} & \textbf{76.5}\pmstd{9.4} & 96.8\pmstd{2.3} \\
  & Paper & 43.1 & 88.7 & \textbf{94.4} & 93.0 & 91.8 & 97.7 \\
 \addlinespace[2pt]
 \multirow{2}{*}{CN$\to$DE} & Repro. & 82.6\pmstd{7.0} & \textbf{96.5}\pmstd{2.5} & 89.8\pmstd{4.6} & 91.8\pmstd{2.2} & 91.3\pmstd{6.2} & 98.6\pmstd{1.3} \\
  & Paper & 86.7 & 89.3 & \textbf{95.2} & 92.6 & 89.7 & 97.1 \\
 \addlinespace[2pt]
-\multirow{2}{*}{FR$\to$DE} & Repro. & 35.3\pmstd{5.4} & \textbf{73.6}\pmstd{7.4} & 61.9\pmstd{6.3} & 70.9\pmstd{1.6} & 61.4\pmstd{4.4} & 74.8\pmstd{2.8} \\
+\multirow{2}{*}{FR$\to$DE} & Repro. & 35.3\pmstd{5.4} & \textbf{73.6}\pmstd{7.4} & 61.9\pmstd{6.3} & 70.9\pmstd{1.6} & 61.3\pmstd{4.4} & 74.8\pmstd{2.8} \\
  & Paper & 75.2 & 80.3 & \textbf{89.7} & 86.3 & 83.7 & 95.4 \\
 \midrule
-\multirow{2}{*}{EN$\to$FR} & Repro. & 26.3\pmstd{5.9} & 55.4\pmstd{5.3} & 53.6\pmstd{4.8} & \textbf{57.0}\pmstd{7.1} & 52.3\pmstd{6.7} & 87.2\pmstd{6.2} \\
+\multirow{2}{*}{EN$\to$FR} & Repro. & 26.2\pmstd{5.9} & 55.4\pmstd{5.3} & 53.6\pmstd{4.8} & \textbf{57.0}\pmstd{7.1} & 52.3\pmstd{6.7} & 87.2\pmstd{6.2} \\
  & Paper & 39.8 & 68.0 & \textbf{75.4} & 74.4 & 70.6 & 84.4 \\
 \addlinespace[2pt]
 \multirow{2}{*}{CN$\to$FR} & Repro. & 59.2\pmstd{9.5} & \textbf{64.5}\pmstd{2.8} & 59.3\pmstd{4.5} & 60.6\pmstd{9.1} & 60.9\pmstd{3.2} & 87.9\pmstd{4.6} \\
  & Paper & 75.7 & 77.2 & \textbf{86.9} & 85.1 & 80.4 & 91.1 \\
 \addlinespace[2pt]
-\multirow{2}{*}{DE$\to$FR} & Repro. & 40.3\pmstd{4.0} & \textbf{57.1}\pmstd{4.8} & 50.5\pmstd{5.8} & 50.5\pmstd{5.8} & 49.5\pmstd{6.0} & 76.5\pmstd{3.2} \\
+\multirow{2}{*}{DE$\to$FR} & Repro. & 40.3\pmstd{4.0} & \textbf{57.1}\pmstd{4.8} & 50.5\pmstd{5.8} & 50.4\pmstd{5.8} & 49.5\pmstd{6.0} & 76.5\pmstd{3.2} \\
  & Paper & 48.0 & 68.8 & \textbf{72.8} & 71.6 & 70.5 & 78.0 \\
 \midrule
 \multirow{2}{*}{EN$\to$CN} & Repro. & 32.2\pmstd{1.9} & 73.6\pmstd{2.1} & 71.2\pmstd{3.0} & \textbf{74.7}\pmstd{1.1} & 73.6\pmstd{2.6} & 99.3\pmstd{0.2} \\
@@ -96,7 +96,7 @@ MELD: 2 corrupt/missing files of the official release excluded (train 8{,}244, d
 \multirow{2}{*}{DE$\to$CN} & Repro. & 63.6\pmstd{4.6} & 67.1\pmstd{3.4} & 67.2\pmstd{3.8} & 66.8\pmstd{5.6} & \textbf{67.8}\pmstd{2.7} & 98.5\pmstd{0.2} \\
  & Paper & 50.1 & 53.1 & \textbf{73.5} & 72.0 & 64.2 & 91.7 \\
 \addlinespace[2pt]
-\multirow{2}{*}{FR$\to$CN} & Repro. & 51.3\pmstd{2.5} & 48.5\pmstd{2.3} & 55.5\pmstd{1.2} & 55.4\pmstd{1.3} & \textbf{56.0}\pmstd{1.3} & 96.5\pmstd{0.3} \\
+\multirow{2}{*}{FR$\to$CN} & Repro. & 51.3\pmstd{2.5} & 48.5\pmstd{2.3} & 55.5\pmstd{1.2} & 55.4\pmstd{1.3} & \textbf{56.0}\pmstd{1.3} & 96.4\pmstd{0.3} \\
  & Paper & 49.4 & 57.0 & \textbf{71.9} & 71.1 & 66.9 & 90.2 \\
 \midrule
 \multirow{2}{*}{Avg.} & Repro. & 49.3 & \textbf{67.6} & 64.9 & 66.6 & 65.5 & 90.7 \\
