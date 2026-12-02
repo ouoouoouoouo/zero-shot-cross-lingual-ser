@@ -323,8 +323,17 @@ B2→DE 2 萬句 77 vs 81、UB→CN 11,200 句 96.5 vs 90.2 都正常），等�
 - happy 在三個語料都幾乎認不出來（大多判成 neutral）；演出語料的 neutral 有 27–48% 被判成 sad；
   angry 只有 EMO-DB（很激烈）認得出來，ESD 的 angry 81% 判成 neutral。EN→DE 與 EN→CN 的差距主要在 angry。
 - EN→FR 的 42 句 test（30.0）比整個 CaFE（≈39）低約 9 分，與論文的差距大多是 test 雜訊；EN→CN 的 −20 是真的。
-- 待查（只用 dev）：`runs_dev_layer/EN-EN/upper_bound_seed*_L4`（與 B1 EN 同設定）在 MELD test 上的 confusion matrix，
-  區分「MELD 上本來就學不到 happy」與「學到 MELD 特有線索、遷移不過去」。
+- MELD 自己的 test（dev 資料；`runs_dev_layer/EN-EN/upper_bound_seed*_L4`，與 B1 EN 同設定，2 seeds）：
+  recall neu / hap / ang / sad = 75 / 29 / 47 / 24（UAR ≈44），預測比例 63 / 14 / 16 / 7。
+  → **happy 在 MELD 上就學不好**（一半判成 neutral），是來源端的問題；**sad 是換語料後的偏移**：MELD 上很少預測（7%），
+  到演出語料變成 25–31%，neutral 判成 sad 從 MELD 的 5% 變成 27–48%；angry 的遷移取決於目標語料的 angry 有多激烈
+  （MELD 47 → EMO-DB 61、ESD 14）。若要處理 MELD 的類別不平衡，只能在 dev（MELD val）上事先定規則檢查，結果放敏感度分析。
+
+### 敏感度分析批次（2026-12-02）
+
+`logs/sens` 有部分 run 失敗（seed 4 的多個 task 可見，跨 backbone；最後幾個 job 成功），原因待查。
+查法：ledger 的 `end` 列第 5 欄 ≠ 0 即失敗（第 3 欄為 GPU、第 2 欄為 log 編號）；只重跑失敗的 job 到 `logs/sens_retry`。
+訓練程式沒有記錄 GPU 型號，確認 `CUDA_DEVICE_ORDER=PCI_BUS_ID`（否則 `--gpus 0 1 2 3` 可能對到 Blackwell）。
 
 ## GPU 使用（2026-12-01 更新）
 
