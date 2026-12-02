@@ -1,0 +1,184 @@
+"""LaTeX tables (UAR and Macro-F1) comparing the reproduction with Table 2 of the paper.
+
+    python scripts/latex_table.py runs > reports/known_results.tex
+    python scripts/latex_table.py runs_sens --setting "fine-tuned layer selection (post hoc)" > reports/table_sens.tex
+
+Reads <runs>/<task>/<system>_seed*/run.json (same protocol hash as configs/protocol.yaml,
+Table 2 systems only; like collect_results.py it warns when the runs were trained with
+different hyper-parameters) and writes a standalone document with two tables. Each task
+has two rows, reproduction (mean ± std over seeds) and paper; bold marks the best zero-shot
+system of each row (Upper Bound excluded). Means are rounded half up to one decimal.
+
+--summary builds the tables from a JSON of already aggregated numbers instead
+({task: {system: {uar: [mean, std, n], f1: [...]}}}). Its means are usually rounded
+already, so a cell can come out 0.1 off; build the final table from the run files.
+"""
+import argparse
+import hashlib
+import json
+import sys
+from collections import defaultdict
+from decimal import ROUND_HALF_UP, Decimal
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+TASKS = ["EN-DE", "CN-DE", "FR-DE", "EN-FR", "CN-FR", "DE-FR", "EN-CN", "DE-CN", "FR-CN"]
+SYSTEMS = ["baseline1", "baseline2", "proposed", "proposed_no_spk", "proposed_no_supcon", "upper_bound"]
+HEADER = ["Baseline 1", "Baseline 2", "Proposed", r"w/o $L_{\mathrm{SpkAdv}}$", r"w/o $L_{\mathrm{SupCLR}}$",
+          "Upper Bound"]
+N_ZERO_SHOT = 5  # the first five systems; Upper Bound trains on the target language
+# Table 2 of Mi, Ma & Toda (arXiv:2606.06200): (UAR, F1) per task, in SYSTEMS order
+PAPER = {
+    "EN-DE": [(52.23, 43.11), (88.19, 88.68), (94.64, 94.36), (92.66, 93.00), (90.87, 91.81), (97.22, 97.67)],
+    "CN-DE": [(85.42, 86.66), (88.54, 89.25), (94.44, 95.21), (91.67, 92.58), (88.89, 89.73), (97.22, 97.06)],
+    "FR-DE": [(73.91, 75.17), (80.95, 80.29), (88.89, 89.73), (86.31, 86.31), (83.53, 83.67), (95.44, 95.44)],
+    "EN-FR": [(45.83, 39.81), (70.83, 68.04), (77.08, 75.35), (75.00, 74.41), (72.92, 70.59), (87.50, 84.42)],
+    "CN-FR": [(72.92, 75.74), (79.17, 77.21), (85.42, 86.86), (83.33, 85.08), (79.17, 80.43), (89.58, 91.14)],
+    "DE-FR": [(47.92, 47.96), (68.75, 68.81), (75.00, 72.84), (72.92, 71.64), (70.83, 70.49), (81.25, 78.00)],
+    "EN-CN": [(58.36, 56.19), (71.14, 70.90), (78.07, 77.92), (76.21, 75.17), (73.21, 72.48), (97.07, 97.08)],
+    "DE-CN": [(48.79, 50.11), (53.64, 53.07), (73.86, 73.48), (71.71, 71.98), (64.93, 64.18), (91.79, 91.70)],
+    "FR-CN": [(50.07, 49.38), (57.64, 56.98), (72.93, 71.87), (71.21, 71.09), (67.36, 66.89), (90.21, 90.21)],
+}
+PAPER_AVG = [(59.49, 58.24), (73.21, 72.58), (82.26, 81.96), (80.11, 80.14), (76.86, 76.70), (91.92, 91.41)]
+
+
+def r1(x):
+    """One decimal, half up (avoids binary round-half-even surprises such as 60.45 -> 60.4)."""
+    return str(Decimal(repr(round(float(x), 6))).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
+
+
+def from_runs(runs_dir):
+    """{task: {system: {uar|f1: [mean, std (ddof 1), n]}}} over the seeds in runs_dir."""
+    sys.path.insert(0, str(ROOT))
+    from xlser.protocol import load_protocol
+    sha = load_protocol(ROOT / "configs/protocol.yaml")["_sha256"]
+    vals, hps = defaultdict(lambda: defaultdict(list)), defaultdict(set)
+    for f in sorted(Path(runs_dir).glob("*/*/run.json")):
+        r = json.loads(f.read_text())
+        if r["protocol_sha256"] != sha or r.get("dev") or r.get("analysis") or r["system"] not in SYSTEMS:
+            continue
+        for m in ("uar", "f1"):
+            vals[(r["task"], r["system"])][m].append(r["target_test"][m])
+        hp = {k: v for k, v in r["hparams"].items() if k != "seed"}
+        hps[hashlib.sha256(json.dumps(hp, sort_keys=True).encode()).hexdigest()].add(f"{r['task']}/{r['system']}")
+    if not vals:
+        sys.exit(f"no Table 2 run.json under {runs_dir} with the current protocol hash")
+    if len(hps) > 1:
+        print("WARNING: runs use different hyper-parameters:", file=sys.stderr)
+        for h, runs in hps.items():
+            print(f"  {h[:12]}: {sorted(runs)}", file=sys.stderr)
+    out = defaultdict(dict)
+    for (task, system), v in vals.items():
+        for m in ("uar", "f1"):
+            x = np.array(v[m])
+            out[task].setdefault(system, {})[m] = [x.mean(), x.std(ddof=1) if len(x) > 1 else 0.0, len(x)]
+    return out
+
+
+def cells(means, stds):
+    """Formatted cells of one row; bold = best zero-shot system, ties all bold; None -> --."""
+    zs = [r1(m) for m in means[:N_ZERO_SHOT] if m is not None]
+    best = max(zs, key=float) if zs else None
+    out = []
+    for i, (m, sd) in enumerate(zip(means, stds)):
+        if m is None:
+            out.append("--")
+            continue
+        txt = rf"\textbf{{{r1(m)}}}" if i < N_ZERO_SHOT and r1(m) == best else r1(m)
+        out.append(txt + (rf"\pmstd{{{r1(sd)}}}" if sd is not None else ""))
+    return out
+
+
+def notes(n_seeds):
+    """Footnotes of the UAR table (the F1 table refers to them)."""
+    return [
+        rf"Repro.: mean$\pm$std over {n_seeds} seeds on the target test split (EMO-DB 38, CaFE 42, "
+        r"ESD 1{,}400 utterances); learning rate and feature layer chosen on URDU and MELD only. "
+        r"Avg.: mean over the nine tasks.",
+        r"Bold: best zero-shot system in the row (Upper Bound, trained on the target language, excluded).",
+        r"MELD: one corrupt (train) and one missing (dev) file of the official release excluded "
+        r"(8{,}244 / 896 vs.\ 8{,}245 / 897 utterances in the paper).",
+        r"Training speakers differ from the paper (e.g.\ 298 vs.\ 288 for the $\to$DE tasks; cause unknown).",
+    ]
+
+
+def table(stats, metric, setting, footnotes):
+    mi = 0 if metric == "uar" else 1
+    name = "UAR" if metric == "uar" else "Macro-F1"
+    lines = [r"\begin{table}[t]", r"\centering", r"\begin{threeparttable}",
+             rf"\caption{{Zero-shot cross-lingual SER, {name} (\%): reproduction ({setting}) vs.\ paper.}}",
+             rf"\label{{tab:{metric}}}", r"\small", r"\setlength{\tabcolsep}{4pt}",
+             r"\begin{tabular}{ll cccccc}", r"\toprule",
+             r"\textbf{Task} & & " + " & ".join(rf"\textbf{{{h}}}" for h in HEADER) + r" \\", r"\midrule"]
+    per_system, missing = defaultdict(list), False
+    for k, task in enumerate(TASKS):
+        src, tgt = task.split("-")
+        means, stds = [], []
+        for s in SYSTEMS:
+            c = stats.get(task, {}).get(s, {}).get(metric)
+            missing |= c is None
+            means.append(None if c is None else c[0])
+            stds.append(None if c is None or c[2] < 2 else c[1])
+            if c is not None:
+                per_system[s].append(c[0])
+        lines.append(rf"\multirow{{2}}{{*}}{{{src}$\to${tgt}}} & Repro. & " + " & ".join(cells(means, stds)) + r" \\")
+        lines.append(r" & Paper & " + " & ".join(cells([p[mi] for p in PAPER[task]], [None] * 6)) + r" \\")
+        if k in (2, 5):
+            lines.append(r"\midrule")
+        elif k < len(TASKS) - 1:
+            lines.append(r"\addlinespace[2pt]")
+    avg = [np.mean(per_system[s]) if len(per_system[s]) == len(TASKS) else None for s in SYSTEMS]
+    lines += [r"\midrule",
+              r"\multirow{2}{*}{Avg.} & Repro. & " + " & ".join(cells(avg, [None] * 6)) + r" \\",
+              r" & Paper & " + " & ".join(cells([p[mi] for p in PAPER_AVG], [None] * 6)) + r" \\",
+              r"\bottomrule", r"\end{tabular}", r"\begin{tablenotes}[flushleft]", r"\footnotesize\raggedright"]
+    lines += [rf"\item[] {n}" for n in footnotes + ([r"--: not run (Avg.\ needs all nine tasks)."] if missing else [])]
+    lines += [r"\end{tablenotes}", r"\end{threeparttable}", r"\end{table}"]
+    return "\n".join(lines)
+
+
+def document(stats, setting, source):
+    ns = sorted({c[m][2] for t in stats.values() for c in t.values() for m in c})
+    n_seeds = str(ns[0]) if len(ns) == 1 else f"{ns[0]}--{ns[-1]}" if ns else "0"
+    return "\n".join([
+        r"\documentclass{article}",
+        r"\usepackage[margin=2cm]{geometry}",
+        r"\usepackage{booktabs}",
+        r"\usepackage{multirow}",
+        r"\usepackage{threeparttable}",
+        "",
+        "% 小字的標準差",
+        r"\newcommand{\pmstd}[1]{{\scriptsize$\pm$#1}}",
+        "",
+        r"\begin{document}",
+        "",
+        "% " + "=" * 64,
+        "% Zero-shot cross-lingual SER (Mi, Ma & Toda, arXiv:2606.06200)",
+        f"% Table 2：復現 vs 論文（UAR 與 Macro-F1），{setting}",
+        f"% 由 scripts/latex_table.py 產生，來源：{source}",
+        "% " + "=" * 64,
+        table(stats, "uar", setting, notes(n_seeds)),
+        "",
+        table(stats, "f1", setting, [r"Same runs and notes as Table~\ref{tab:uar}."]),
+        "",
+        r"\end{document}",
+    ])
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("runs", nargs="?", default="runs")
+    ap.add_argument("--summary", help="JSON {task: {system: {uar: [mean, std, n], f1: [...]}}} instead of run files")
+    ap.add_argument("--setting", default="frozen configuration")
+    a = ap.parse_args()
+    if a.summary:
+        stats, source = json.loads(Path(a.summary).read_text()), f"{a.summary}（彙總值，平均已四捨五入）"
+    else:
+        stats, source = from_runs(a.runs), f"{a.runs}/*/*/run.json"
+    print(document(stats, a.setting, source))
+
+
+if __name__ == "__main__":
+    main()

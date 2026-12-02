@@ -2,6 +2,7 @@
 \usepackage[margin=2cm]{geometry}
 \usepackage{booktabs}
 \usepackage{multirow}
+\usepackage{threeparttable}
 
 % 小字的標準差
 \newcommand{\pmstd}[1]{{\scriptsize$\pm$#1}}
@@ -10,41 +11,108 @@
 
 % ================================================================
 % Zero-shot cross-lingual SER (Mi, Ma & Toda, arXiv:2606.06200)
-% Table 2：復現 vs 論文（目前已完成的 Upper Bound / Baseline 1）
-% 復現為 5 seeds 平均
+% Table 2：復現 vs 論文（UAR 與 Macro-F1），frozen configuration
+% 由 scripts/latex_table.py 產生，來源：reports/table2_summary.json（彙總值，平均已四捨五入）
 % ================================================================
 \begin{table}[t]
 \centering
-\caption{Upper Bound and Baseline 1 on the target-language test sets: reproduction vs.\ paper (\%).}
-\label{tab:known_results}
-\begin{tabular}{ll cc cc}
+\begin{threeparttable}
+\caption{Zero-shot cross-lingual SER, UAR (\%): reproduction (frozen configuration) vs.\ paper.}
+\label{tab:uar}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{ll cccccc}
 \toprule
- & & \multicolumn{2}{c}{\textbf{Reproduction}} & \multicolumn{2}{c}{\textbf{Paper}} \\
-\cmidrule(lr){3-4} \cmidrule(lr){5-6}
- & \textbf{Task} & \textbf{UAR} & \textbf{F1} & \textbf{UAR} & \textbf{F1} \\
+\textbf{Task} & & \textbf{Baseline 1} & \textbf{Baseline 2} & \textbf{Proposed} & \textbf{w/o $L_{\mathrm{SpkAdv}}$} & \textbf{w/o $L_{\mathrm{SupCLR}}$} & \textbf{Upper Bound} \\
 \midrule
-\multirow{6}{*}{Upper Bound}
- & EN$\to$DE & 91.2\pmstd{6.5}  & 90.0\pmstd{7.4}  & 97.2 & 97.7 \\
- & CN$\to$DE & 83.9\pmstd{13.7} & 80.3\pmstd{17.9} & 97.2 & 97.1 \\
- & FR$\to$DE & 92.3\pmstd{1.6}  & 93.0\pmstd{1.4}  & 95.4 & 95.4 \\
- & EN$\to$FR & 87.5\pmstd{7.4}  & 85.8\pmstd{8.9}  & 87.5 & 84.4 \\
- & CN$\to$FR & 90.0\pmstd{3.4}  & 88.5\pmstd{3.0}  & 89.6 & 91.1 \\
- & DE$\to$FR & 80.0\pmstd{7.9}  & 78.3\pmstd{6.8}  & 81.3 & 78.0 \\
+\multirow{2}{*}{EN$\to$DE} & Repro. & 55.9\pmstd{7.7} & 74.6\pmstd{5.6} & 76.7\pmstd{3.9} & 73.7\pmstd{6.2} & \textbf{78.0}\pmstd{7.8} & 96.9\pmstd{1.9} \\
+ & Paper & 52.2 & 88.2 & \textbf{94.6} & 92.7 & 90.9 & 97.2 \\
+\addlinespace[2pt]
+\multirow{2}{*}{CN$\to$DE} & Repro. & 83.1\pmstd{5.3} & \textbf{96.5}\pmstd{2.4} & 90.6\pmstd{4.5} & 92.2\pmstd{2.6} & 92.4\pmstd{5.6} & 98.9\pmstd{1.0} \\
+ & Paper & 85.4 & 88.5 & \textbf{94.4} & 91.7 & 88.9 & 97.2 \\
+\addlinespace[2pt]
+\multirow{2}{*}{FR$\to$DE} & Repro. & 38.4\pmstd{4.1} & \textbf{77.1}\pmstd{6.3} & 67.0\pmstd{3.8} & 74.0\pmstd{1.4} & 66.4\pmstd{3.8} & 76.0\pmstd{2.2} \\
+ & Paper & 73.9 & 81.0 & \textbf{88.9} & 86.3 & 83.5 & 95.4 \\
 \midrule
-\multirow{6}{*}{Baseline 1}
- & EN$\to$DE & 34.2\pmstd{5.0}  & 24.6\pmstd{7.5}  & 52.2 & 43.1 \\
- & CN$\to$DE & --               & --               & 85.4 & 86.7 \\
- & FR$\to$DE & 60.5\pmstd{2.4}  & 53.6\pmstd{4.4}  & 73.9 & 75.2 \\
- & EN$\to$FR & 43.8\pmstd{4.9}  & 31.5\pmstd{4.8}  & 45.8 & 39.8 \\
- & CN$\to$FR & --               & --               & 72.9 & 75.7 \\
- & DE$\to$FR & 53.3\pmstd{7.6}  & 43.9\pmstd{6.8}  & 47.9 & 48.0 \\
+\multirow{2}{*}{EN$\to$FR} & Repro. & 30.0\pmstd{6.7} & \textbf{60.4}\pmstd{4.7} & 55.4\pmstd{3.8} & 59.2\pmstd{7.5} & 56.3\pmstd{6.4} & 88.3\pmstd{5.6} \\
+ & Paper & 45.8 & 70.8 & \textbf{77.1} & 75.0 & 72.9 & 87.5 \\
+\addlinespace[2pt]
+\multirow{2}{*}{CN$\to$FR} & Repro. & 62.1\pmstd{9.4} & \textbf{65.8}\pmstd{2.4} & 60.8\pmstd{3.4} & 62.9\pmstd{8.3} & 62.9\pmstd{2.7} & 87.5\pmstd{5.1} \\
+ & Paper & 72.9 & 79.2 & \textbf{85.4} & 83.3 & 79.2 & 89.6 \\
+\addlinespace[2pt]
+\multirow{2}{*}{DE$\to$FR} & Repro. & 44.2\pmstd{3.4} & \textbf{58.3}\pmstd{3.9} & 52.1\pmstd{6.1} & 51.7\pmstd{4.3} & 50.8\pmstd{6.2} & 79.2\pmstd{2.9} \\
+ & Paper & 47.9 & 68.8 & \textbf{75.0} & 72.9 & 70.8 & 81.3 \\
+\midrule
+\multirow{2}{*}{EN$\to$CN} & Repro. & 37.6\pmstd{1.2} & 74.3\pmstd{2.0} & 71.1\pmstd{3.3} & \textbf{74.8}\pmstd{1.0} & 73.8\pmstd{2.6} & 99.3\pmstd{0.2} \\
+ & Paper & 58.4 & 71.1 & \textbf{78.1} & 76.2 & 73.2 & 97.1 \\
+\addlinespace[2pt]
+\multirow{2}{*}{DE$\to$CN} & Repro. & 64.0\pmstd{4.5} & 67.8\pmstd{3.3} & 67.9\pmstd{3.0} & 67.7\pmstd{4.1} & \textbf{68.2}\pmstd{2.2} & 98.5\pmstd{0.2} \\
+ & Paper & 48.8 & 53.6 & \textbf{73.9} & 71.7 & 64.9 & 91.8 \\
+\addlinespace[2pt]
+\multirow{2}{*}{FR$\to$CN} & Repro. & 51.9\pmstd{2.5} & 52.2\pmstd{1.3} & 56.0\pmstd{1.2} & 55.4\pmstd{1.5} & \textbf{56.5}\pmstd{1.2} & 96.5\pmstd{0.3} \\
+ & Paper & 50.1 & 57.6 & \textbf{72.9} & 71.2 & 67.4 & 90.2 \\
+\midrule
+\multirow{2}{*}{Avg.} & Repro. & 51.9 & \textbf{69.7} & 66.4 & 67.9 & 67.2 & 91.2 \\
+ & Paper & 59.5 & 73.2 & \textbf{82.3} & 80.1 & 76.9 & 91.9 \\
 \bottomrule
 \end{tabular}
+\begin{tablenotes}[flushleft]
+\footnotesize\raggedright
+\item[] Repro.: mean$\pm$std over 5 seeds on the target test split (EMO-DB 38, CaFE 42, ESD 1{,}400 utterances); learning rate and feature layer chosen on URDU and MELD only. Avg.: mean over the nine tasks.
+\item[] Bold: best zero-shot system in the row (Upper Bound, trained on the target language, excluded).
+\item[] MELD: one corrupt (train) and one missing (dev) file of the official release excluded (8{,}244 / 896 vs.\ 8{,}245 / 897 utterances in the paper).
+\item[] Training speakers differ from the paper (e.g.\ 298 vs.\ 288 for the $\to$DE tasks; cause unknown).
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
 
-\vspace{2pt}
-{\footnotesize Reproduction: mean$\pm$std over 5 seeds; test sets: EMO-DB (DE) 38, CaFE (FR) 42 utterances.
-Upper Bound is trained on the target language (not zero-shot).
--- : not run yet; $\ast\!\to$CN, Baseline 2, Proposed and the ablations are running.}
+\begin{table}[t]
+\centering
+\begin{threeparttable}
+\caption{Zero-shot cross-lingual SER, Macro-F1 (\%): reproduction (frozen configuration) vs.\ paper.}
+\label{tab:f1}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{ll cccccc}
+\toprule
+\textbf{Task} & & \textbf{Baseline 1} & \textbf{Baseline 2} & \textbf{Proposed} & \textbf{w/o $L_{\mathrm{SpkAdv}}$} & \textbf{w/o $L_{\mathrm{SupCLR}}$} & \textbf{Upper Bound} \\
+\midrule
+\multirow{2}{*}{EN$\to$DE} & Repro. & 52.9\pmstd{8.6} & 72.6\pmstd{6.7} & 75.3\pmstd{4.5} & 71.9\pmstd{7.5} & \textbf{76.5}\pmstd{9.4} & 96.8\pmstd{2.3} \\
+ & Paper & 43.1 & 88.7 & \textbf{94.4} & 93.0 & 91.8 & 97.7 \\
+\addlinespace[2pt]
+\multirow{2}{*}{CN$\to$DE} & Repro. & 82.6\pmstd{7.0} & \textbf{96.5}\pmstd{2.5} & 89.8\pmstd{4.6} & 91.8\pmstd{2.2} & 91.3\pmstd{6.2} & 98.6\pmstd{1.3} \\
+ & Paper & 86.7 & 89.3 & \textbf{95.2} & 92.6 & 89.7 & 97.1 \\
+\addlinespace[2pt]
+\multirow{2}{*}{FR$\to$DE} & Repro. & 35.3\pmstd{5.4} & \textbf{73.6}\pmstd{7.4} & 61.9\pmstd{6.3} & 70.9\pmstd{1.6} & 61.4\pmstd{4.4} & 74.8\pmstd{2.8} \\
+ & Paper & 75.2 & 80.3 & \textbf{89.7} & 86.3 & 83.7 & 95.4 \\
+\midrule
+\multirow{2}{*}{EN$\to$FR} & Repro. & 26.3\pmstd{5.9} & 55.4\pmstd{5.3} & 53.6\pmstd{4.8} & \textbf{57.0}\pmstd{7.1} & 52.3\pmstd{6.7} & 87.2\pmstd{6.2} \\
+ & Paper & 39.8 & 68.0 & \textbf{75.4} & 74.4 & 70.6 & 84.4 \\
+\addlinespace[2pt]
+\multirow{2}{*}{CN$\to$FR} & Repro. & 59.2\pmstd{9.5} & \textbf{64.5}\pmstd{2.8} & 59.3\pmstd{4.5} & 60.6\pmstd{9.1} & 60.9\pmstd{3.2} & 87.9\pmstd{4.6} \\
+ & Paper & 75.7 & 77.2 & \textbf{86.9} & 85.1 & 80.4 & 91.1 \\
+\addlinespace[2pt]
+\multirow{2}{*}{DE$\to$FR} & Repro. & 40.3\pmstd{4.0} & \textbf{57.1}\pmstd{4.8} & 50.5\pmstd{5.8} & 50.5\pmstd{5.8} & 49.5\pmstd{6.0} & 76.5\pmstd{3.2} \\
+ & Paper & 48.0 & 68.8 & \textbf{72.8} & 71.6 & 70.5 & 78.0 \\
+\midrule
+\multirow{2}{*}{EN$\to$CN} & Repro. & 32.2\pmstd{1.9} & 73.6\pmstd{2.1} & 71.2\pmstd{3.0} & \textbf{74.7}\pmstd{1.1} & 73.6\pmstd{2.6} & 99.3\pmstd{0.2} \\
+ & Paper & 56.2 & 70.9 & \textbf{77.9} & 75.2 & 72.5 & 97.1 \\
+\addlinespace[2pt]
+\multirow{2}{*}{DE$\to$CN} & Repro. & 63.6\pmstd{4.6} & 67.1\pmstd{3.4} & 67.2\pmstd{3.8} & 66.8\pmstd{5.6} & \textbf{67.8}\pmstd{2.7} & 98.5\pmstd{0.2} \\
+ & Paper & 50.1 & 53.1 & \textbf{73.5} & 72.0 & 64.2 & 91.7 \\
+\addlinespace[2pt]
+\multirow{2}{*}{FR$\to$CN} & Repro. & 51.3\pmstd{2.5} & 48.5\pmstd{2.3} & 55.5\pmstd{1.2} & 55.4\pmstd{1.3} & \textbf{56.0}\pmstd{1.3} & 96.5\pmstd{0.3} \\
+ & Paper & 49.4 & 57.0 & \textbf{71.9} & 71.1 & 66.9 & 90.2 \\
+\midrule
+\multirow{2}{*}{Avg.} & Repro. & 49.3 & \textbf{67.6} & 64.9 & 66.6 & 65.5 & 90.7 \\
+ & Paper & 58.2 & 72.6 & \textbf{82.0} & 80.1 & 76.7 & 91.4 \\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]
+\footnotesize\raggedright
+\item[] Same runs and notes as Table~\ref{tab:uar}.
+\end{tablenotes}
+\end{threeparttable}
 \end{table}
 
 \end{document}

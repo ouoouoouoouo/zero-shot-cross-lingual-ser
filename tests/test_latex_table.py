@@ -1,0 +1,87 @@
+import json
+import shutil
+import subprocess
+import sys
+
+import numpy as np
+import pytest
+
+from conftest import ROOT
+
+sys.path.insert(0, str(ROOT / "scripts"))
+import latex_table as lt  # noqa: E402
+
+
+def test_paper_numbers_match_their_average():
+    """Guards typos in the transcribed Table 2: each row of PAPER must average to the paper's Avg. row."""
+    for i in range(6):
+        for m in range(2):
+            assert abs(np.mean([lt.PAPER[t][i][m] for t in lt.TASKS]) - lt.PAPER_AVG[i][m]) < 0.006
+
+
+def test_rounding_half_up():
+    assert [lt.r1(x) for x in (60.45, 56.25, 90.5456, 66.3492, 99.96)] == ["60.5", "56.3", "90.5", "66.3", "100.0"]
+
+
+def test_bold_marks_best_zero_shot_system_only():
+    out = lt.cells([50.0, 60.04, 59.96, None, 40.0, 99.0], [1.0, None, 2.0, None, None, 0.5])
+    assert out[0] == r"50.0\pmstd{1.0}"
+    assert out[1] == r"\textbf{60.0}" and out[2] == r"\textbf{60.0}\pmstd{2.0}"  # tie after rounding: both bold
+    assert out[3] == "--"
+    assert out[5] == r"99.0\pmstd{0.5}"  # Upper Bound is never bold
+
+
+def write_run(d, sha, task, system, seed, uar, f1, **extra):
+    run = d / task / f"{system}_seed{seed}"
+    run.mkdir(parents=True, exist_ok=True)
+    r = {"task": task, "system": system, "protocol_sha256": sha, "dev": False, "analysis": False,
+         "hparams": {"lr": 3e-4, "seed": seed}, "target_test": {"uar": uar, "f1": f1}}
+    r.update(extra)
+    (run / "run.json").write_text(json.dumps(r))
+
+
+@pytest.fixture
+def runs(tmp_path, protocol):
+    sha = protocol["_sha256"]
+    for task in lt.TASKS:
+        for system in lt.SYSTEMS:
+            for seed in (0, 1):
+                write_run(tmp_path, sha, task, system, seed, 50.0 + seed, 40.0 + 2 * seed)
+    # never in the table: another protocol, a dev run, an analysis-only system
+    write_run(tmp_path, "0" * 64, "EN-DE", "proposed", 7, 0.0, 0.0)
+    write_run(tmp_path, sha, "EN-DE", "upper_bound", 8, 0.0, 0.0, dev=True)
+    write_run(tmp_path, sha, "EN-DE", "baseline2_hier", 0, 0.0, 0.0, analysis=True)
+    return tmp_path
+
+
+def test_from_runs_and_document(runs, capsys):
+    stats = lt.from_runs(runs)
+    uar, f1 = stats["EN-DE"]["proposed"]["uar"], stats["EN-DE"]["proposed"]["f1"]
+    assert uar[0] == 50.5 and uar[2] == 2 and abs(uar[1] - np.std([50, 51], ddof=1)) < 1e-9
+    assert f1[0] == 41.0
+    assert "WARNING" not in capsys.readouterr().err
+    doc = lt.document(stats, "test setting", "runs")
+    assert doc.count(r"\begin{threeparttable}") == 2 and "not run" not in doc
+    assert r"\multirow{2}{*}{Avg.} & Repro. & \textbf{50.5} & \textbf{50.5}" in doc
+    assert "over 2 seeds" in doc
+
+
+def test_missing_cells_and_mixed_hyperparameters(runs, protocol, capsys):
+    write_run(runs, protocol["_sha256"], "FR-CN", "proposed", 2, 50.0, 40.0, hparams={"lr": 1e-3, "seed": 2})
+    stats = lt.from_runs(runs)
+    assert "WARNING: runs use different hyper-parameters" in capsys.readouterr().err
+    del stats["FR-CN"]["baseline2"]
+    doc = lt.document(stats, "test setting", "runs")
+    assert r"\multirow{2}{*}{Avg.} & Repro. & \textbf{50.5} & -- &" in doc
+    assert "--: not run" in doc and "over 2--3 seeds" in doc
+
+
+@pytest.mark.skipif(shutil.which("pdflatex") is None, reason="pdflatex not installed")
+def test_document_compiles(runs, tmp_path):
+    out = tmp_path / "tex"
+    out.mkdir()
+    (out / "t.tex").write_text(lt.document(lt.from_runs(runs), "test setting", "runs"), encoding="utf-8")
+    r = subprocess.run(["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "t.tex"], cwd=out,
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout[-2000:]
+    assert "Overfull" not in (out / "t.log").read_text(errors="replace")
