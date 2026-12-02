@@ -305,6 +305,27 @@ FR→DE −1.84（n.s.）/ −12.21（0/5）。**hierarchical sampler 單獨使�
 （270 runs，`runs_sens/`，全部在 4090 上）。sensitivity job 傳入完整的層數 mapping
 （`'feature_layer={EN: 5, CN: 8, DE: 8, FR: 4}'`），讓所有 run 的超參數 hash 相同；每個 task 仍只用自己來源 backbone 的層。
 
+### 與論文差距的結構（2026-12-02，事後分析，不據此改設定）
+
+我們 − 論文（UAR）各欄平均：B1 −7.6、B2 −3.5、P −15.9、w/o SpkAdv −12.2、w/o SupCLR −9.6、UB −0.7。
+三種來源：(1) FR 第 1 層只在訓練資料少時出問題（UB→DE 266 句 76 vs 95；B1 CaFE 420 句 38 vs 74；
+B2→DE 2 萬句 77 vs 81、UB→CN 11,200 句 96.5 vs 90.2 都正常），等敏感度分析驗證；(2) 單一來源（B1）遷移不穩，
+加上 DE / FR test 只有 38 / 42 句；(3) Proposed 系列 9/9 task 偏低，加越多論文元件差越多（兩個 loss 的實作 / 設定）。
+
+**B1（只用 MELD）的 confusion matrix**（整個目標語料、5 seeds 合計；MELD 4 類 train：neutral 57%、happy 21%、angry 13%、sad 8%）：
+
+| 目標 | recall neu / hap / ang / sad | 預測比例 neu / hap / ang / sad | UAR（由矩陣算） | test UAR | 論文 |
+|---|---|---|---|---|---|
+| DE（EMO-DB 339） | 67 / 16 / 61 / 73 | 43 / 7 / 25 / 25 | ≈54 | 55.88 | 52.23 |
+| FR（CaFE 504） | 49 / 19 / 38 / 51 | 42 / 13 / 13 / 31 | ≈39 | 30.00 | 45.83 |
+| CN（ESD 14,000） | 71 / 5 / 14 / 62 | 64 / 5 / 6 / 25 | ≈38 | 37.59 | 58.36 |
+
+- happy 在三個語料都幾乎認不出來（大多判成 neutral）；演出語料的 neutral 有 27–48% 被判成 sad；
+  angry 只有 EMO-DB（很激烈）認得出來，ESD 的 angry 81% 判成 neutral。EN→DE 與 EN→CN 的差距主要在 angry。
+- EN→FR 的 42 句 test（30.0）比整個 CaFE（≈39）低約 9 分，與論文的差距大多是 test 雜訊；EN→CN 的 −20 是真的。
+- 待查（只用 dev）：`runs_dev_layer/EN-EN/upper_bound_seed*_L4`（與 B1 EN 同設定）在 MELD test 上的 confusion matrix，
+  區分「MELD 上本來就學不到 happy」與「學到 MELD 特有線索、遷移不過去」。
+
 ## GPU 使用（2026-12-01 更新）
 
 - **之後使用 GPU 0、1、2、3（4 × RTX 4090 24GB）**：`--gpus 0 1 2 3` / `bash scripts/run_target.sh FR 0 1 2 3`。
