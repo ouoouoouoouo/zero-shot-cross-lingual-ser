@@ -2,7 +2,6 @@
 \usepackage[margin=2cm]{geometry}
 \usepackage{booktabs}
 \usepackage{multirow}
-\usepackage{threeparttable}
 
 % 小字的標準差
 \newcommand{\pmstd}[1]{{\scriptsize$\pm$#1}}
@@ -11,13 +10,12 @@
 
 % ================================================================
 % Zero-shot cross-lingual SER (Mi, Ma & Toda, arXiv:2606.06200)
-% Table 2：復現 vs 論文（UAR 與 Macro-F1），frozen configuration
-% 由 scripts/latex_table.py 產生，來源：reports/table2_summary.json（彙總值，平均已四捨五入）
+% Table 2：復現 vs 論文，9 個 task × 6 個系統（UAR、Macro-F1 各一張）
+% 復現為 5 seeds 平均；由 scripts/latex_table.py 產生，來源：reports/table2_summary.json（彙總值，平均已四捨五入）
 % ================================================================
 \begin{table}[t]
 \centering
-\begin{threeparttable}
-\caption{Zero-shot cross-lingual SER, UAR (\%): reproduction (frozen configuration) vs.\ paper.}
+\caption{UAR on the target-language test sets: reproduction vs.\ paper (\%).}
 \label{tab:uar}
 \small
 \setlength{\tabcolsep}{4pt}
@@ -56,20 +54,17 @@
  & Paper & 59.5 & 73.2 & \textbf{82.3} & 80.1 & 76.9 & 91.9 \\
 \bottomrule
 \end{tabular}
-\begin{tablenotes}[flushleft]
-\footnotesize\raggedright
-\item[] Repro.: mean$\pm$std over 5 seeds on the target test split (EMO-DB 38, CaFE 42, ESD 1{,}400 utterances); learning rate and feature layer chosen on URDU and MELD only. Avg.: mean over the nine tasks.
-\item[] Bold: best zero-shot system in the row (Upper Bound, trained on the target language, excluded).
-\item[] MELD: one corrupt (train) and one missing (dev) file of the official release excluded (8{,}244 / 896 vs.\ 8{,}245 / 897 utterances in the paper).
-\item[] Training speakers differ from the paper (e.g.\ 298 vs.\ 288 for the $\to$DE tasks; cause unknown).
-\end{tablenotes}
-\end{threeparttable}
+
+\vspace{2pt}
+{\footnotesize Repro.: mean$\pm$std over 5 seeds; test sets: EMO-DB (DE) 38, CaFE (FR) 42, ESD (CN) 1{,}400 utterances.\\
+Bold: best zero-shot system in each row; Upper Bound is trained on the target language (not zero-shot).\\
+MELD: 2 corrupt/missing files of the official release excluded (train 8{,}244, dev 896 utterances).\\
+\#Speakers of the multilingual training sets differ from the paper (e.g.\ 298 vs.\ 288 for $\ast\!\to$DE; cause unknown).}
 \end{table}
 
 \begin{table}[t]
 \centering
-\begin{threeparttable}
-\caption{Zero-shot cross-lingual SER, Macro-F1 (\%): reproduction (frozen configuration) vs.\ paper.}
+\caption{Macro-F1 on the target-language test sets: reproduction vs.\ paper (\%).}
 \label{tab:f1}
 \small
 \setlength{\tabcolsep}{4pt}
@@ -108,11 +103,9 @@
  & Paper & 58.2 & 72.6 & \textbf{82.0} & 80.1 & 76.7 & 91.4 \\
 \bottomrule
 \end{tabular}
-\begin{tablenotes}[flushleft]
-\footnotesize\raggedright
-\item[] Same runs and notes as Table~\ref{tab:uar}.
-\end{tablenotes}
-\end{threeparttable}
+
+\vspace{2pt}
+{\footnotesize Same runs and notes as Table~\ref{tab:uar}.}
 \end{table}
 
 \end{document}

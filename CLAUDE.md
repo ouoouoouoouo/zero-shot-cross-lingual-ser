@@ -280,7 +280,7 @@ DE 在 GPU 5 / 4（Blackwell），FR、CN 在 GPU 0–3（4090）。括號內為
   `python scripts/latex_table.py runs > reports/known_results.tex`（從 run.json 產生，四捨五入到小數 1 位）。
   repo 內目前的版本是由 `reports/table2_summary.json`（上表 collect_results 輸出，平均只到小數 2 位）產生的預覽，
   尾數剛好是 5 的少數格子可能差 0.1，以伺服器上從 run.json 重產的版本為準。
-  敏感度分析：`python scripts/latex_table.py runs_sens --setting "fine-tuned layer selection (post hoc)"`。
+  敏感度分析：`python scripts/latex_table.py runs_sens --setting "fine-tuned layer selection, post hoc"`。
 
 ### sampler 診斷結果（2026-12-02，`runs_diag/`，GPU 0–3，同 seed 配對）
 

@@ -1,7 +1,7 @@
 """LaTeX tables (UAR and Macro-F1) comparing the reproduction with Table 2 of the paper.
 
     python scripts/latex_table.py runs > reports/known_results.tex
-    python scripts/latex_table.py runs_sens --setting "fine-tuned layer selection (post hoc)" > reports/table_sens.tex
+    python scripts/latex_table.py runs_sens --setting "fine-tuned layer selection, post hoc" > reports/table_sens.tex
 
 Reads <runs>/<task>/<system>_seed*/run.json (same protocol hash as configs/protocol.yaml,
 Table 2 systems only; like collect_results.py it warns when the runs were trained with
@@ -92,23 +92,23 @@ def cells(means, stds):
 
 
 def notes(n_seeds):
-    """Footnotes of the UAR table (the F1 table refers to them)."""
+    """Footnote lines of the UAR table (the F1 table refers to them)."""
     return [
-        rf"Repro.: mean$\pm$std over {n_seeds} seeds on the target test split (EMO-DB 38, CaFE 42, "
-        r"ESD 1{,}400 utterances); learning rate and feature layer chosen on URDU and MELD only. "
-        r"Avg.: mean over the nine tasks.",
-        r"Bold: best zero-shot system in the row (Upper Bound, trained on the target language, excluded).",
-        r"MELD: one corrupt (train) and one missing (dev) file of the official release excluded "
-        r"(8{,}244 / 896 vs.\ 8{,}245 / 897 utterances in the paper).",
-        r"Training speakers differ from the paper (e.g.\ 298 vs.\ 288 for the $\to$DE tasks; cause unknown).",
+        rf"Repro.: mean$\pm$std over {n_seeds} seeds; test sets: EMO-DB (DE) 38, CaFE (FR) 42, "
+        r"ESD (CN) 1{,}400 utterances.",
+        r"Bold: best zero-shot system in each row; Upper Bound is trained on the target language (not zero-shot).",
+        r"MELD: 2 corrupt/missing files of the official release excluded (train 8{,}244, dev 896 utterances).",
+        r"\#Speakers of the multilingual training sets differ from the paper "
+        r"(e.g.\ 298 vs.\ 288 for $\ast\!\to$DE; cause unknown).",
     ]
 
 
 def table(stats, metric, setting, footnotes):
     mi = 0 if metric == "uar" else 1
     name = "UAR" if metric == "uar" else "Macro-F1"
-    lines = [r"\begin{table}[t]", r"\centering", r"\begin{threeparttable}",
-             rf"\caption{{Zero-shot cross-lingual SER, {name} (\%): reproduction ({setting}) vs.\ paper.}}",
+    what = f"reproduction ({setting})" if setting else "reproduction"
+    lines = [r"\begin{table}[t]", r"\centering",
+             rf"\caption{{{name} on the target-language test sets: {what} vs.\ paper (\%).}}",
              rf"\label{{tab:{metric}}}", r"\small", r"\setlength{\tabcolsep}{4pt}",
              r"\begin{tabular}{ll cccccc}", r"\toprule",
              r"\textbf{Task} & & " + " & ".join(rf"\textbf{{{h}}}" for h in HEADER) + r" \\", r"\midrule"]
@@ -130,12 +130,15 @@ def table(stats, metric, setting, footnotes):
         elif k < len(TASKS) - 1:
             lines.append(r"\addlinespace[2pt]")
     avg = [np.mean(per_system[s]) if len(per_system[s]) == len(TASKS) else None for s in SYSTEMS]
+    footnotes = footnotes + ([r"-- : not run (Avg.\ needs all nine tasks)."] if missing else [])
     lines += [r"\midrule",
               r"\multirow{2}{*}{Avg.} & Repro. & " + " & ".join(cells(avg, [None] * 6)) + r" \\",
               r" & Paper & " + " & ".join(cells([p[mi] for p in PAPER_AVG], [None] * 6)) + r" \\",
-              r"\bottomrule", r"\end{tabular}", r"\begin{tablenotes}[flushleft]", r"\footnotesize\raggedright"]
-    lines += [rf"\item[] {n}" for n in footnotes + ([r"--: not run (Avg.\ needs all nine tasks)."] if missing else [])]
-    lines += [r"\end{tablenotes}", r"\end{threeparttable}", r"\end{table}"]
+              r"\bottomrule", r"\end{tabular}",
+              "",  # paragraph break: the footnote goes under the table, not beside it
+              r"\vspace{2pt}",
+              r"{\footnotesize " + "\\\\\n".join(footnotes) + "}",
+              r"\end{table}"]
     return "\n".join(lines)
 
 
@@ -147,7 +150,6 @@ def document(stats, setting, source):
         r"\usepackage[margin=2cm]{geometry}",
         r"\usepackage{booktabs}",
         r"\usepackage{multirow}",
-        r"\usepackage{threeparttable}",
         "",
         "% 小字的標準差",
         r"\newcommand{\pmstd}[1]{{\scriptsize$\pm$#1}}",
@@ -156,8 +158,8 @@ def document(stats, setting, source):
         "",
         "% " + "=" * 64,
         "% Zero-shot cross-lingual SER (Mi, Ma & Toda, arXiv:2606.06200)",
-        f"% Table 2：復現 vs 論文（UAR 與 Macro-F1），{setting}",
-        f"% 由 scripts/latex_table.py 產生，來源：{source}",
+        "% Table 2：復現 vs 論文，9 個 task × 6 個系統（UAR、Macro-F1 各一張）" + (f"，{setting}" if setting else ""),
+        f"% 復現為 {n_seeds.replace('--', '-')} seeds 平均；由 scripts/latex_table.py 產生，來源：{source}",
         "% " + "=" * 64,
         table(stats, "uar", setting, notes(n_seeds)),
         "",
@@ -171,7 +173,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("runs", nargs="?", default="runs")
     ap.add_argument("--summary", help="JSON {task: {system: {uar: [mean, std, n], f1: [...]}}} instead of run files")
-    ap.add_argument("--setting", default="frozen configuration")
+    ap.add_argument("--setting", default="", help='shown in the captions, e.g. "fine-tuned layer selection, post hoc"')
     a = ap.parse_args()
     if a.summary:
         stats, source = json.loads(Path(a.summary).read_text()), f"{a.summary}（彙總值，平均已四捨五入）"

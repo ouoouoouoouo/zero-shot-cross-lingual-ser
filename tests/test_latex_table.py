@@ -61,7 +61,9 @@ def test_from_runs_and_document(runs, capsys):
     assert f1[0] == 41.0
     assert "WARNING" not in capsys.readouterr().err
     doc = lt.document(stats, "test setting", "runs")
-    assert doc.count(r"\begin{threeparttable}") == 2 and "not run" not in doc
+    assert doc.count(r"\begin{table}") == 2 and "not run" not in doc
+    # a blank line ends the tabular's paragraph, so the footnote is set under the table, not beside it
+    assert doc.count("\\end{tabular}\n\n\\vspace{2pt}\n{\\footnotesize ") == 2
     assert r"\multirow{2}{*}{Avg.} & Repro. & \textbf{50.5} & \textbf{50.5}" in doc
     assert "over 2 seeds" in doc
 
@@ -73,7 +75,7 @@ def test_missing_cells_and_mixed_hyperparameters(runs, protocol, capsys):
     del stats["FR-CN"]["baseline2"]
     doc = lt.document(stats, "test setting", "runs")
     assert r"\multirow{2}{*}{Avg.} & Repro. & \textbf{50.5} & -- &" in doc
-    assert "--: not run" in doc and "over 2--3 seeds" in doc
+    assert "-- : not run" in doc and "over 2--3 seeds" in doc
 
 
 @pytest.mark.skipif(shutil.which("pdflatex") is None, reason="pdflatex not installed")
