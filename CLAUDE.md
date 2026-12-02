@@ -331,9 +331,14 @@ B2→DE 2 萬句 77 vs 81、UB→CN 11,200 句 96.5 vs 90.2 都正常），等�
 
 ### 敏感度分析批次（2026-12-02）
 
-`logs/sens` 有部分 run 失敗（seed 4 的多個 task 可見，跨 backbone；最後幾個 job 成功），原因待查。
-查法：ledger 的 `end` 列第 5 欄 ≠ 0 即失敗（第 3 欄為 GPU、第 2 欄為 log 編號）；只重跑失敗的 job 到 `logs/sens_retry`。
-訓練程式沒有記錄 GPU 型號，確認 `CUDA_DEVICE_ORDER=PCI_BUS_ID`（否則 `--gpus 0 1 2 3` 可能對到 Blackwell）。
+`logs/sens` 的 ledger 有 540 筆結束紀錄（270 個 job 跑了兩次）：成功 24、失敗 516，四張 4090 都有失敗。
+原因是 CUDA out of memory：job 一開始時，同一張卡上已有另一個 process（PID 4118366）佔了 16.7 GB，
+我們的 job 當時用 6.8 GB。`CUDA_DEVICE_ORDER` 為 PCI_BUS_ID，設定正確。使用者打算改用 GPU 5（Blackwell）。
+- 重跑前先確認沒有殘留的 `xlser.train` process，也確認 GPU 上其他 process 是誰的（`nvidia-smi`、`ps -o user,pid,etime,args -p <PID>`）。
+- 工具（2026-12-02）：`jobs.py --missing` 只列出還沒有 run.json 的 job；`launch.py --gpus 5 5 5` 可在同一張卡上
+  同時跑多個 job（舊版遇到重複的 GPU id 會追蹤不到 job，已修正）；`run.json` 與 `train.log` 會記錄 GPU 型號（`device_name`）。
+- 換到 Blackwell 就整批 270 個都重跑（包含已成功的 24 個，它們在 4090 上），讓敏感度分析的 run 都在同一種 GPU 上；
+  FR / CN 目標的主結果在 4090 上，比較時另有約 2–3 分的 GPU 型號差異。
 
 ## GPU 使用（2026-12-01 更新）
 

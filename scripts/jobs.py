@@ -2,6 +2,7 @@
 
     python scripts/jobs.py target FR target CN sampler-diag DE layer-dev \\
         | python scripts/launch.py --gpus 0 1 2 3 --logdir logs/batch_1201
+    python scripts/jobs.py sensitivity --missing | python scripts/launch.py ...   # only runs without run.json
 
 Kinds (jobs are printed in the order given; within a kind, seeds are the outer loop):
   target T        Table 2: the three tasks with target T x 6 systems x seeds 0-4      -> runs/
@@ -24,6 +25,7 @@ Fine-tuned layer selection (fixed 2026-12-01, before any FR- or CN-target result
 """
 import argparse
 import json
+import shlex
 import sys
 from pathlib import Path
 
@@ -43,6 +45,15 @@ def cmd(task, system, seed, out, project, extra="", tag="", wandb=True):
     if wandb:
         s += f" --wandb --wandb-project {project}"
     return s
+
+
+def run_json(job):
+    """run.json path that a job command writes (same naming as xlser/train.py)."""
+    t = shlex.split(job)
+    get = lambda flag: t[t.index(flag) + 1]
+    seed = next(x.split("=", 1)[1] for x in t if x.startswith("seed="))
+    tag = f"_{get('--tag')}" if "--tag" in t else ""
+    return Path(get("--out")) / get("--task") / f"{get('--system')}_seed{seed}{tag}" / "run.json"
 
 
 def tasks_with_target(protocol, target):
@@ -96,6 +107,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("spec", nargs="+", help="target T | sampler-diag T | layer-dev | sensitivity")
     ap.add_argument("--no-wandb", action="store_true")
+    ap.add_argument("--missing", action="store_true", help="only jobs whose run.json does not exist yet")
     a = ap.parse_args(argv)
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from xlser.protocol import load_protocol
@@ -115,6 +127,10 @@ def main(argv=None):
             jobs += sensitivity_jobs(protocol, wandb)
         else:
             sys.exit(f"unknown job kind {kind}")
+    if a.missing:
+        n = len(jobs)
+        jobs = [j for j in jobs if not run_json(j).exists()]
+        print(f"# --missing: skipped {n - len(jobs)} jobs that already have run.json", file=sys.stderr)
     print("\n".join(jobs))
     print(f"# {len(jobs)} jobs", file=sys.stderr)
 

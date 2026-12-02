@@ -48,3 +48,4 @@ def test_no_target_audio_read_before_final_evaluation(dummy, monkeypatch, tmp_pa
     assert run["audit"]["early_stopping"] == ["CN", "EN", "FR", "UR"]
     assert run["audit"]["test"] == ["DE"] and run["target_test"]["n"] == 38
     assert run["target_all_supplementary"]["n"] == 339
+    assert run["device_name"] == "cpu"

@@ -242,6 +242,8 @@ def main(argv=None):
 
     audit = plan.audit()
     log(json.dumps({"task": a.task, "system": a.system, "backbone": plan.backbone, "audit": audit}))
+    device_name = torch.cuda.get_device_name(a.device) if str(a.device).startswith("cuda") else "cpu"
+    log(f"device: {device_name} (CUDA_VISIBLE_DEVICES={os.environ.get('CUDA_VISIBLE_DEVICES', '')})")
 
     tracker = None
     if a.wandb:
@@ -278,7 +280,7 @@ def main(argv=None):
 
     summary = {"task": a.task, "system": a.system, "backbone": plan.backbone, "tag": a.tag, "dev": plan.dev,
                "analysis": plan.analysis,
-               "protocol_sha256": plan.protocol_sha256, "hparams_sha256": hp_sha, "git_commit": git_commit(), "hparams": hp, "audit": audit,
+               "protocol_sha256": plan.protocol_sha256, "hparams_sha256": hp_sha, "git_commit": git_commit(), "device_name": device_name, "hparams": hp, "audit": audit,
                **train_info, **result}
     (out / "run.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False))
     if tracker is not None:
