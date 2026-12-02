@@ -84,7 +84,10 @@ def sensitivity_jobs(protocol, wandb, selection="runs_dev_layer/selection_finetu
     changed = {bb for bb in BACKBONES if new[bb] != frozen[bb]}
     print(f"# layers frozen {frozen} -> fine-tuned selection {new}; changed: {sorted(changed) or 'none'}",
           file=sys.stderr)
-    return [cmd(t, s, seed, "runs_sens", "zero-shot-xling-ser-sens", extra=f" feature_layer={new[v['source']]}",
+    # pass the whole selected mapping, so every sensitivity run records the same hyper-parameters
+    # (each task still uses only its own source backbone's layer)
+    layers = "{" + ", ".join(f"{bb}: {new[bb]}" for bb in BACKBONES) + "}"
+    return [cmd(t, s, seed, "runs_sens", "zero-shot-xling-ser-sens", extra=f" 'feature_layer={layers}'",
                 wandb=wandb)
             for seed in SEEDS for t, v in protocol["tasks"].items() if v["source"] in changed for s in SYSTEMS]
 

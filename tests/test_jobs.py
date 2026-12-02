@@ -30,7 +30,12 @@ def test_sensitivity_reruns_only_changed_backbones(protocol, tmp_path):
     js = jobs.sensitivity_jobs(protocol, False, selection=sel)
     fr_tasks = [t for t, v in protocol["tasks"].items() if v["source"] == "FR"]
     assert len(js) == len(fr_tasks) * 6 * 5
-    assert all(f"feature_layer={new['FR']}" in j and "--out runs_sens" in j for j in js)
+    import shlex
+    for j in js:
+        args = shlex.split(j)
+        assert args[args.index("--task") + 1] in fr_tasks and "--out" in args and "runs_sens" in args
+        fl = next(a for a in args if a.startswith("feature_layer="))
+        assert yaml.safe_load(fl.split("=", 1)[1]) == new          # the whole mapping, same for every run
 
 
 def test_finetuned_layer_selection_rule(tmp_path):
