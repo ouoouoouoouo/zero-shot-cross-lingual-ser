@@ -6,8 +6,8 @@
 Reads <runs>/<task>/<system>_seed*/run.json (same protocol hash as configs/protocol.yaml,
 Table 2 systems only; like collect_results.py it warns when the runs were trained with
 different hyper-parameters) and writes a standalone document with two tables. Each task
-has two rows, reproduction (mean ± std over seeds) and paper; bold marks the best zero-shot
-system of each row (Upper Bound excluded). Means are rounded half up to one decimal.
+has two rows, reproduction (mean ± std over seeds) and paper; a reproduction cell is bold
+when it is higher than the paper (compared as printed, one decimal rounded half up).
 
 --summary builds the tables from a JSON of already aggregated numbers instead
 ({task: {system: {uar: [mean, std, n], f1: [...]}}}). Its means are usually rounded
@@ -28,7 +28,6 @@ TASKS = ["EN-DE", "CN-DE", "FR-DE", "EN-FR", "CN-FR", "DE-FR", "EN-CN", "DE-CN",
 SYSTEMS = ["baseline1", "baseline2", "proposed", "proposed_no_spk", "proposed_no_supcon", "upper_bound"]
 HEADER = ["Baseline 1", "Baseline 2", "Proposed", r"w/o $L_{\mathrm{SpkAdv}}$", r"w/o $L_{\mathrm{SupCLR}}$",
           "Upper Bound"]
-N_ZERO_SHOT = 5  # the first five systems; Upper Bound trains on the target language
 # Table 2 of Mi, Ma & Toda (arXiv:2606.06200): (UAR, F1) per task, in SYSTEMS order
 PAPER = {
     "EN-DE": [(52.23, 43.11), (88.19, 88.68), (94.64, 94.36), (92.66, 93.00), (90.87, 91.81), (97.22, 97.67)],
@@ -77,16 +76,17 @@ def from_runs(runs_dir):
     return out
 
 
-def cells(means, stds):
-    """Formatted cells of one row; bold = best zero-shot system, ties all bold; None -> --."""
-    zs = [r1(m) for m in means[:N_ZERO_SHOT] if m is not None]
-    best = max(zs, key=float) if zs else None
+def cells(means, stds, paper=None):
+    """Formatted cells of one row; None -> --. With `paper`, a cell is bold when it is higher
+    than the paper's number in the same column, compared as printed (so equal-looking cells
+    are never bold)."""
     out = []
     for i, (m, sd) in enumerate(zip(means, stds)):
         if m is None:
             out.append("--")
             continue
-        txt = rf"\textbf{{{r1(m)}}}" if i < N_ZERO_SHOT and r1(m) == best else r1(m)
+        higher = paper is not None and Decimal(r1(m)) > Decimal(r1(paper[i]))
+        txt = rf"\textbf{{{r1(m)}}}" if higher else r1(m)
         out.append(txt + (rf"\pmstd{{{r1(sd)}}}" if sd is not None else ""))
     return out
 
@@ -96,7 +96,7 @@ def notes(n_seeds):
     return [
         rf"Repro.: mean$\pm$std over {n_seeds} seeds; test sets: EMO-DB (DE) 38, CaFE (FR) 42, "
         r"ESD (CN) 1{,}400 utterances.",
-        r"Bold: best zero-shot system in each row; Upper Bound is trained on the target language (not zero-shot).",
+        r"Bold: reproduction higher than the paper; Upper Bound is trained on the target language (not zero-shot).",
         r"MELD: 2 corrupt/missing files of the official release excluded (train 8{,}244, dev 896 utterances).",
         r"\#Speakers of the multilingual training sets differ from the paper "
         r"(e.g.\ 298 vs.\ 288 for $\ast\!\to$DE; cause unknown).",
@@ -123,17 +123,20 @@ def table(stats, metric, setting, footnotes):
             stds.append(None if c is None or c[2] < 2 else c[1])
             if c is not None:
                 per_system[s].append(c[0])
-        lines.append(rf"\multirow{{2}}{{*}}{{{src}$\to${tgt}}} & Repro. & " + " & ".join(cells(means, stds)) + r" \\")
-        lines.append(r" & Paper & " + " & ".join(cells([p[mi] for p in PAPER[task]], [None] * 6)) + r" \\")
+        paper = [p[mi] for p in PAPER[task]]
+        lines.append(rf"\multirow{{2}}{{*}}{{{src}$\to${tgt}}} & Repro. & " + " & ".join(cells(means, stds, paper))
+                     + r" \\")
+        lines.append(r" & Paper & " + " & ".join(cells(paper, [None] * 6)) + r" \\")
         if k in (2, 5):
             lines.append(r"\midrule")
         elif k < len(TASKS) - 1:
             lines.append(r"\addlinespace[2pt]")
     avg = [np.mean(per_system[s]) if len(per_system[s]) == len(TASKS) else None for s in SYSTEMS]
     footnotes = footnotes + ([r"-- : not run (Avg.\ needs all nine tasks)."] if missing else [])
+    paper_avg = [p[mi] for p in PAPER_AVG]
     lines += [r"\midrule",
-              r"\multirow{2}{*}{Avg.} & Repro. & " + " & ".join(cells(avg, [None] * 6)) + r" \\",
-              r" & Paper & " + " & ".join(cells([p[mi] for p in PAPER_AVG], [None] * 6)) + r" \\",
+              r"\multirow{2}{*}{Avg.} & Repro. & " + " & ".join(cells(avg, [None] * 6, paper_avg)) + r" \\",
+              r" & Paper & " + " & ".join(cells(paper_avg, [None] * 6)) + r" \\",
               r"\bottomrule", r"\end{tabular}",
               "",  # paragraph break: the footnote goes under the table, not beside it
               r"\vspace{2pt}",

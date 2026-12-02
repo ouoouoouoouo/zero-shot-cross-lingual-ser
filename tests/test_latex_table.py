@@ -23,12 +23,16 @@ def test_rounding_half_up():
     assert [lt.r1(x) for x in (60.45, 56.25, 90.5456, 66.3492, 99.96)] == ["60.5", "56.3", "90.5", "66.3", "100.0"]
 
 
-def test_bold_marks_best_zero_shot_system_only():
-    out = lt.cells([50.0, 60.04, 59.96, None, 40.0, 99.0], [1.0, None, 2.0, None, None, 0.5])
-    assert out[0] == r"50.0\pmstd{1.0}"
-    assert out[1] == r"\textbf{60.0}" and out[2] == r"\textbf{60.0}\pmstd{2.0}"  # tie after rounding: both bold
-    assert out[3] == "--"
-    assert out[5] == r"99.0\pmstd{0.5}"  # Upper Bound is never bold
+def test_bold_marks_cells_higher_than_the_paper():
+    paper = [50.0, 60.0, 70.0, 80.0, 90.0, 95.0]
+    out = lt.cells([50.04, 60.06, None, 79.0, 95.0, 95.04], [1.0, None, None, 2.0, None, 0.5], paper)
+    assert out[0] == r"50.0\pmstd{1.0}"   # equal as printed: not bold
+    assert out[1] == r"\textbf{60.1}"     # higher: bold
+    assert out[2] == "--"
+    assert out[3] == r"79.0\pmstd{2.0}"   # lower: not bold
+    assert out[4] == r"\textbf{95.0}"     # every column is compared, Upper Bound included
+    assert out[5] == r"95.0\pmstd{0.5}"
+    assert lt.cells(paper, [None] * 6) == ["50.0", "60.0", "70.0", "80.0", "90.0", "95.0"]  # paper row: never bold
 
 
 def write_run(d, sha, task, system, seed, uar, f1, **extra):
@@ -64,7 +68,8 @@ def test_from_runs_and_document(runs, capsys):
     assert doc.count(r"\begin{table}") == 2 and "not run" not in doc
     # a blank line ends the tabular's paragraph, so the footnote is set under the table, not beside it
     assert doc.count("\\end{tabular}\n\n\\vspace{2pt}\n{\\footnotesize ") == 2
-    assert r"\multirow{2}{*}{Avg.} & Repro. & \textbf{50.5} & \textbf{50.5}" in doc
+    assert r"\multirow{2}{*}{Avg.} & Repro. & 50.5 & 50.5" in doc                    # below the paper's averages
+    assert r"\multirow{2}{*}{DE$\to$CN} & Repro. & \textbf{50.5}\pmstd{0.7}" in doc  # above the paper's 48.8
     assert "over 2 seeds" in doc
 
 
@@ -74,7 +79,7 @@ def test_missing_cells_and_mixed_hyperparameters(runs, protocol, capsys):
     assert "WARNING: runs use different hyper-parameters" in capsys.readouterr().err
     del stats["FR-CN"]["baseline2"]
     doc = lt.document(stats, "test setting", "runs")
-    assert r"\multirow{2}{*}{Avg.} & Repro. & \textbf{50.5} & -- &" in doc
+    assert r"\multirow{2}{*}{Avg.} & Repro. & 50.5 & -- &" in doc
     assert "-- : not run" in doc and "over 2--3 seeds" in doc
 
 

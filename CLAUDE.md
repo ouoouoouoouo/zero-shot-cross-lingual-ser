@@ -279,6 +279,7 @@ DE 在 GPU 5 / 4（Blackwell），FR、CN 在 GPU 0–3（4090）。括號內為
 - 給教授的 LaTeX 對照表（UAR、Macro-F1 兩張，論文數字已與 PDF 逐格核對）：`reports/known_results.tex` / `.pdf`，
   2026-12-02 在伺服器上用 `python scripts/latex_table.py runs > reports/known_results.tex` 從 run.json 產生（小數 1 位，
   四捨五入）。先前由上表（小數 2 位）產生的預覽有 7 格差 0.1（尾數剛好是 5 的格子），已改用此版。
+  **粗體 = 復現高於論文**（依印出的小數 1 位比較，相同不加粗；論文列不加粗），使用者 2026-12-02 指定。
   伺服器上重產過這個檔之後要 pull，先 `git checkout -- reports/known_results.tex`。
   敏感度分析：`python scripts/latex_table.py runs_sens --setting "fine-tuned layer selection, post hoc" > reports/table_sens.tex`。
 
