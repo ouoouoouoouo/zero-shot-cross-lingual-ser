@@ -324,6 +324,12 @@ B2→DE 2 萬句 77 vs 81、UB→CN 11,200 句 96.5 vs 90.2 都正常），等�
 - happy 在三個語料都幾乎認不出來（大多判成 neutral）；演出語料的 neutral 有 27–48% 被判成 sad；
   angry 只有 EMO-DB（很激烈）認得出來，ESD 的 angry 81% 判成 neutral。EN→DE 與 EN→CN 的差距主要在 angry。
 - EN→FR 的 42 句 test（30.0）比整個 CaFE（≈39）低約 9 分，與論文的差距大多是 test 雜訊；EN→CN 的 −20 是真的。
+- **論文應為單次 run**（2026-12-03）：目標 FR 的 18 個 UAR 全是 100/48 ≈ 2.083 的整數倍，正是 42 句 test
+  （12 / 12 / 12 / 6）跑一次的結果；5 seeds 平均 18 格都落在這些值的機率約 2.6e-13。論文 FR 三個 task 的
+  P − B2 都是 +6.25（test 上多對 2–3 句），在我們的 seed 雜訊內（FR 目標 P 的標準差 3–6）。CN 目標（test 1,400 句）
+  論文的 P − B2 為 +6.9 / +20.2 / +15.3，我們是 −3.2 / +0.1 / +3.7，這部分不是雜訊能解釋的。
+- 同樣只用 EMO-DB 266 句訓練，EN（第 4 層）/ CN（第 5 層）的 Upper Bound 為 96.9 / 98.9，FR（第 1 層）為 76.0：
+  資料少本身不是問題，是截得太淺加上資料少。
 - MELD 自己的 test（dev 資料；`runs_dev_layer/EN-EN/upper_bound_seed*_L4`，與 B1 EN 同設定，2 seeds）：
   recall neu / hap / ang / sad = 75 / 29 / 47 / 24（UAR ≈44），預測比例 63 / 14 / 16 / 7。
   → **happy 在 MELD 上就學不好**（一半判成 neutral），是來源端的問題；**sad 是換語料後的偏移**：MELD 上很少預測（7%），
