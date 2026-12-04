@@ -92,3 +92,17 @@ def test_document_compiles(runs, tmp_path):
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stdout[-2000:]
     assert "Overfull" not in (out / "t.log").read_text(errors="replace")
+
+
+def test_overlay_replaces_cells_and_says_how_they_differ(runs, protocol, capsys):
+    over = runs / "grl"  # one level too shallow to be read as part of `runs`
+    for seed in (0, 1):
+        write_run(over, protocol["_sha256"], "EN-DE", "proposed", seed, 70.0, 60.0,
+                  hparams={"lr": 3e-4, "grl_schedule": "dann", "seed": seed}, device_name="RTX 4090")
+    stats = lt.from_runs(f"{runs}+{over}")
+    assert stats["EN-DE"]["proposed"]["uar"][:1] == [70.0] and stats["EN-DE"]["baseline2"]["uar"][0] == 50.5
+    assert stats["CN-DE"]["proposed"]["uar"][0] == 50.5
+    err = capsys.readouterr().err
+    assert f"note: {over} replaces 1 cells of {runs} (proposed); the replaced cells differ in: grl_schedule" in err
+    assert f"note: {runs} ran on: GPU not recorded" in err and f"note: {over} ran on: RTX 4090" in err
+    assert "WARNING" not in err

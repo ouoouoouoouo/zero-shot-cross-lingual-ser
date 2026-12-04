@@ -2,10 +2,13 @@
 
     python scripts/latex_table.py runs > reports/known_results.tex
     python scripts/latex_table.py runs_sens --setting "fine-tuned layer selection, post hoc" > reports/table_sens.tex
+    python scripts/latex_table.py runs_sens+runs_grl \
+        --setting "fine-tuned layer selection and GRL warm-up, post hoc" > reports/table_grl.tex
 
 Reads <runs>/<task>/<system>_seed*/run.json (same protocol hash as configs/protocol.yaml,
 Table 2 systems only; like collect_results.py it warns when the runs were trained with
-different hyper-parameters) and writes a standalone document with two tables. Each task
+different hyper-parameters; "a+b" overlays directory b on a, see from_runs) and writes a
+standalone document with two tables. Each task
 has two rows, reproduction (mean ± std over seeds) and paper; a reproduction cell is bold
 when it is higher than the paper (compared as printed, one decimal rounded half up).
 
@@ -48,26 +51,60 @@ def r1(x):
     return str(Decimal(repr(round(float(x), 6))).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
 
 
-def from_runs(runs_dir):
-    """{task: {system: {uar|f1: [mean, std (ddof 1), n]}}} over the seeds in runs_dir."""
+def differing(hps):
+    """Names of the hyper-parameters whose values are not the same in all the dicts `hps`."""
+    return sorted(k for k in set().union(*hps) if len({json.dumps(h.get(k), sort_keys=True) for h in hps}) > 1)
+
+
+def read_runs(runs_dir):
+    """One directory: ({(task, system): {uar|f1: [one value per seed]}}, {(task, system): [hparams
+    without the seed]}, {GPU names}). Warns when the runs use different hyper-parameters."""
     sys.path.insert(0, str(ROOT))
     from xlser.protocol import load_protocol
     sha = load_protocol(ROOT / "configs/protocol.yaml")["_sha256"]
-    vals, hps = defaultdict(lambda: defaultdict(list)), defaultdict(set)
+    vals, hps, gpus = defaultdict(lambda: defaultdict(list)), defaultdict(list), set()
     for f in sorted(Path(runs_dir).glob("*/*/run.json")):
         r = json.loads(f.read_text())
         if r["protocol_sha256"] != sha or r.get("dev") or r.get("analysis") or r["system"] not in SYSTEMS:
             continue
         for m in ("uar", "f1"):
             vals[(r["task"], r["system"])][m].append(r["target_test"][m])
-        hp = {k: v for k, v in r["hparams"].items() if k != "seed"}
-        hps[hashlib.sha256(json.dumps(hp, sort_keys=True).encode()).hexdigest()].add(f"{r['task']}/{r['system']}")
+        hps[(r["task"], r["system"])].append({k: v for k, v in r["hparams"].items() if k != "seed"})
+        gpus.add(r.get("device_name") or "GPU not recorded")
     if not vals:
         sys.exit(f"no Table 2 run.json under {runs_dir} with the current protocol hash")
-    if len(hps) > 1:
-        print("WARNING: runs use different hyper-parameters:", file=sys.stderr)
-        for h, runs in hps.items():
+    keys = differing([h for hs in hps.values() for h in hs])
+    if keys:
+        groups = defaultdict(set)
+        for (task, system), hs in hps.items():
+            for h in hs:
+                groups[hashlib.sha256(json.dumps(h, sort_keys=True).encode()).hexdigest()].add(f"{task}/{system}")
+        print(f"WARNING: runs use different hyper-parameters (differ in: {', '.join(keys)}):", file=sys.stderr)
+        for h, runs in groups.items():
             print(f"  {h[:12]}: {sorted(runs)}", file=sys.stderr)
+    return vals, hps, gpus
+
+
+def from_runs(spec):
+    """{task: {system: {uar|f1: [mean, std (ddof 1), n]}}} over the seeds in a runs directory.
+
+    `spec` may join directories with '+': a later directory replaces the cells (task, system) it
+    has, e.g. runs_sens+runs_grl, where the GRL warm-up re-ran only the two systems with a speaker
+    adversary and the others come from runs_sens. A note on stderr names the replaced cells, the
+    hyper-parameters in which they differ from the cells they replace, and each directory's GPUs."""
+    vals, hps, dirs = {}, {}, str(spec).split("+")
+    for i, d in enumerate(dirs):
+        v, h, gpus = read_runs(d)
+        if i:
+            replaced, added = [c for c in v if c in vals], [c for c in v if c not in vals]
+            keys = sorted({k for c in replaced for k in differing(hps[c] + h[c])})
+            print(f"note: {d} replaces {len(replaced)} cells of {'+'.join(dirs[:i])} "
+                  f"({', '.join(sorted({s for _, s in replaced})) or '-'})" + (f" and adds {len(added)}" if added else "")
+                  + f"; the replaced cells differ in: {', '.join(keys) or 'nothing'}", file=sys.stderr)
+        if len(dirs) > 1:
+            print(f"note: {d} ran on: {', '.join(sorted(gpus))}", file=sys.stderr)
+        vals.update(v)
+        hps.update(h)
     out = defaultdict(dict)
     for (task, system), v in vals.items():
         for m in ("uar", "f1"):
@@ -181,7 +218,7 @@ def main():
     if a.summary:
         stats, source = json.loads(Path(a.summary).read_text()), f"{a.summary}（彙總值，平均已四捨五入）"
     else:
-        stats, source = from_runs(a.runs), f"{a.runs}/*/*/run.json"
+        stats, source = from_runs(a.runs), " + ".join(f"{d}/*/*/run.json" for d in a.runs.split("+"))
     print(document(stats, a.setting, source))
 
 

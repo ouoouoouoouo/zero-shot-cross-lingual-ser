@@ -2,11 +2,13 @@
 
     python scripts/compare_runs.py runs runs_sens            # UAR
     python scripts/compare_runs.py runs runs_sens --metric f1
+    python scripts/compare_runs.py runs_sens runs_sens+runs_grl   # GRL warm-up (re-ran P and w/o SupCLR only)
 
 For every task and system: the re-run's mean ± std over seeds and, in brackets, its change from
 the main run (re-run minus main); then the averages over the nine tasks and "Proposed - Baseline 2"
 for the main run, the re-run and the paper. Runs are read as in latex_table.py (same protocol
-hash, Table 2 systems, a warning when a directory mixes hyper-parameters).
+hash, Table 2 systems, a warning when a directory mixes hyper-parameters). "a+b" overlays b on a:
+b's cells replace a's, so a re-run of some systems is compared with the other systems of a.
 """
 import argparse
 import json
@@ -26,6 +28,11 @@ def feature_layers(runs_dir):
         return json.loads(f.read_text())["hparams"].get("feature_layer")
 
 
+def describe(spec):
+    """One line per directory of a (possibly overlaid) spec: its feature layers."""
+    return "\n".join(f"{d}: feature_layer {feature_layers(d)}" for d in str(spec).split("+"))
+
+
 def signed(x):
     return ("+" if x >= 0 else "-") + r1(abs(x))
 
@@ -40,8 +47,8 @@ def main(argv=None):
     m, mi = a.metric, 0 if a.metric == "uar" else 1
     get = lambda S, t, s: S.get(t, {}).get(s, {}).get(m)
 
-    print(f"{a.main}: feature_layer {feature_layers(a.main)}")
-    print(f"{a.other}: feature_layer {feature_layers(a.other)}")
+    print(describe(a.main))
+    print(describe(a.other))
     print(f"\n{m.upper()} (%) of {a.other}: mean ± std over seeds (change vs {a.main})")
     print("| Task | " + " | ".join(SHORT) + " | seeds |")
     print("|---" * (len(SHORT) + 2) + "|")

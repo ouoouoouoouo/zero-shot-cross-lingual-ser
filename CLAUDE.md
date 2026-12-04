@@ -383,6 +383,20 @@ speaker 分類器本身從頭照常學習。預設仍為 constant，`configs/tra
   `L` best val > 30 但結束時 val ≤ 30（GRL 變強後才崩，選到的 checkpoint 在崩潰之前，會把崩潰藏起來）。
   `python scripts/seed_check.py runs_grl --task DE-CN` 逐 seed 列出並計數。
 - 若 SupCon 仍是傷害最大的元件，下一個候選是 τ（論文沒寫）。
+- **DE→CN 結果（2026-12-04，5 seeds）：崩潰修好了。** `!` 0 / 10、`L` 0 / 10（Proposed 原本 3 / 5 崩潰）。
+  Proposed 選中的 checkpoint 在第 1100–2400 步，當時 GRL 係數 0.95–1.00；所以不是「選到 GRL 還沒變強時的模型」。
+  訓練結束時 val 65–75，GRL = 1 時也沒有再崩。
+  目標（只並列報告）：Proposed 42.8 ± 24.4 → 68.2 ± 3.0。原本沒崩的 s1 / s3 為 67.8 / 71.3 → 67.1 / 68.5，
+  水準不變，暖身只是去掉崩潰。w/o SupCon 74.2 → 72.9（雜訊內）。P − B2（B2 72.7，來自 runs_sens）= −4.4，
+  同 seed 4 / 5 為負（論文 +20.2；我們的 B2 比論文高 19，P 比論文低 5.6）。
+- 來源端（訓練語言 val，不是目標資料）也看得到 SupCon 的問題。加上 SupCon 會降低訓練語言 val：
+  - w/o SupCon → Proposed：77.9 → 72.5，同 seed 4 / 5 降。
+  - B2 → w/o SpkAdv：76.0 → 74.3，方向不一致。
+  所以檢查 SupCon（τ 等）可以只用來源端證據。
+- 下一步：其餘 8 個 task（80 runs）`python scripts/jobs.py grl-warmup --missing | python scripts/launch.py --gpus 0 1 2 3 --logdir logs/grl`；
+  比較 `python scripts/compare_runs.py runs_sens runs_sens+runs_grl`（`a+b` 是疊加：b 有的格子取代 a 的，
+  B1 / B2 / w/o SpkAdv / UB 沒有 speaker 對抗，不受 GRL 排程影響，直接沿用 runs_sens；stderr 會列出被取代的格子、
+  它們與原格子差在哪些超參數、各資料夾的 GPU 型號）；LaTeX 表 `latex_table.py runs_sens+runs_grl --setting ...`。
 
 ## GPU 使用（2026-12-01 更新）
 
