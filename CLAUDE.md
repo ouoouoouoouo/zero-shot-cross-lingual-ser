@@ -346,6 +346,22 @@ B2→DE 2 萬句 77 vs 81、UB→CN 11,200 句 96.5 vs 90.2 都正常），等�
   同時跑多個 job（舊版遇到重複的 GPU id 會追蹤不到 job，已修正）；`run.json` 與 `train.log` 會記錄 GPU 型號（`device_name`）。
 - 換到 Blackwell 就整批 270 個都重跑（包含已成功的 24 個，它們在 4090 上），讓敏感度分析的 run 都在同一種 GPU 上；
   FR / CN 目標的主結果在 4090 上，比較時另有約 2–3 分的 GPU 型號差異。
+- 實際（2026-12-03）：4090 空出來後用 `jobs.py sensitivity --missing` 在 GPU 0–3 補跑 247 個，全部成功；
+  270 個敏感度 run 都在 4090 上。
+
+### 敏感度分析結果（2026-12-04，`runs_sens/`，層數 EN 5 / CN 8 / DE 8 / FR 4，5 seeds，test UAR）
+
+`python scripts/compare_runs.py runs runs_sens`（`--metric f1` 看 F1）逐格並排。各欄平均，主結果 → 敏感度（論文）：
+B1 51.9 → 58.8（59.5）、B2 69.7 → 75.8（73.2）、P 66.4 → 68.9（82.3）、w/o SpkAdv 67.9 → 70.9（80.1）、
+w/o SupCLR 67.2 → 73.6（76.9）、UB 91.2 → 94.0（91.9）。
+
+- **baseline 與 Upper Bound 換層後都重現**（平均對上或超過論文）。FR backbone 一列大幅改善：FR→DE 的 B1
+  38.4 → 59.7、UB 76.0 → 86.5；但事先寫的預測「FR→DE UB ≥ 90」**沒有達到**（論文 95.4）。
+- **核心主張仍未重現，與層數無關**：P − B2 九個 task 全為負（−0.7 至 −29.9，平均 −6.9；論文 +9.1），
+  排除 DE→CN 仍為 −4.0。相對 B2：只加 SupCon −4.9、只加 SpkAdv −2.2（論文 +6.9 / +3.7），
+  論文中貢獻最大的 SupCon 在我們這裡傷害最大 → 優先查 SupCon 的實作（projection head、τ、權重）。
+- **新異常：DE→CN 的 Proposed 42.8 ± 24.4**（F1 33.5 ± 32.1），部分 seed 崩潰；只加一個 loss 時正常（65.6 / 74.1）。
+  待查：各 seed 預測集中在哪一類、訓練語言 val 與訓練末段的 loss / grad norm / |h| 是否看得出崩潰。
 
 ## GPU 使用（2026-12-01 更新）
 
