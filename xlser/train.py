@@ -104,6 +104,19 @@ def lr_lambda(hp):
     return f
 
 
+def grl_factor(hp, step):
+    """Gradient-reversal strength at a step. "constant" (default): grl_coeff throughout.
+    "dann": grl_coeff * (2 / (1 + exp(-10 p)) - 1), p = step / max_steps, rising smoothly from 0
+    to grl_coeff (Ganin & Lempitsky, 2015): the speaker head learns at full rate from the start,
+    while the reversed gradient reaching the encoder is introduced gradually."""
+    schedule = hp.get("grl_schedule", "constant")
+    if schedule == "constant":
+        return hp["grl_coeff"]
+    if schedule == "dann":
+        return hp["grl_coeff"] * (2.0 / (1.0 + math.exp(-10.0 * step / hp["max_steps"])) - 1.0)
+    raise ValueError(f"unknown grl_schedule {schedule!r} (constant | dann)")
+
+
 def batches(dl, sampler):
     """Endless stream of training batches; reshuffles every pass."""
     epoch = 0
@@ -146,6 +159,8 @@ def fit(model, plan, hp, device, log, tracker=None):
     sums, n, t0 = dict.fromkeys(losses + ["grad_norm", "h_norm"], 0.0), 0, time.time()
     model.train()
     for step, b in enumerate(batches(dl, sampler), start=1):
+        if plan.spkadv:
+            model.grl_coeff = grl_factor(hp, step)
         out = model(b["wav"].to(device), b["lengths"].to(device))
         y = b["label"].to(device)
         terms = {"ce": F.cross_entropy(out["emotion"], y, weight=ce_weight)}
@@ -177,10 +192,13 @@ def fit(model, plan, hp, device, log, tracker=None):
                "val_mean_uar": round(val["mean_uar"], 2),
                "val_uar": {l: round(m["uar"], 2) for l, m in val.items() if l != "mean_uar"},
                "sec": round(time.time() - t0, 1)}
+        if plan.spkadv:
+            rec["grl"] = round(model.grl_coeff, 4)
         history.append(rec)
         log(json.dumps(rec))
         if tracker is not None:
             tracker.log({**{f"train/{k}": v / n for k, v in sums.items()}, "train/lr": rec["lr"],
+                         **({"train/grl": rec["grl"]} if "grl" in rec else {}),
                          "val/mean_uar": val["mean_uar"],
                          **{f"val/uar_{l}": m["uar"] for l, m in val.items() if l != "mean_uar"}}, step=step)
         sums, n, t0 = dict.fromkeys(sums, 0.0), 0, time.time()

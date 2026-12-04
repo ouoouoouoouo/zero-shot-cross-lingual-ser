@@ -361,7 +361,24 @@ w/o SupCLR 67.2 → 73.6（76.9）、UB 91.2 → 94.0（91.9）。
   排除 DE→CN 仍為 −4.0。相對 B2：只加 SupCon −4.9、只加 SpkAdv −2.2（論文 +6.9 / +3.7），
   論文中貢獻最大的 SupCon 在我們這裡傷害最大 → 優先查 SupCon 的實作（projection head、τ、權重）。
 - **新異常：DE→CN 的 Proposed 42.8 ± 24.4**（F1 33.5 ± 32.1），部分 seed 崩潰；只加一個 loss 時正常（65.6 / 74.1）。
-  待查：各 seed 預測集中在哪一類、訓練語言 val 與訓練末段的 loss / grad norm / |h| 是否看得出崩潰。
+- **崩潰診斷（2026-12-04）**：Proposed 5 個 seed 中 s0、s2、s4 崩潰：目標 test 25.0、100% 猜同一類；
+  **訓練語言 val 從第 100–400 步起就是 25**，結束時 ce 1.39 = ln 4、supcon 3.56 = ln 35、grad 0.4–0.8。
+  這是「所有特徵縮成同一點」的值：三個 loss 的梯度在該點互相抵消，卡住出不來。是**訓練本身崩潰**，
+  只看來源端就偵測得到；B2、只開 SupCon、只開 SpkAdv 的 15 個 run 都正常。
+- **公式核對**：SupCon（論文式 5–8）、SpkAdv（式 9–10）、總 loss（式 12）與實作逐項一致，論文也直接用 h、
+  沒有 projection head。論文 3.3 節只給 λ 2.5、α 1.0、β 0.3、sampler 3 × 4 × 3；**τ 與 GRL 係數 / 排程沒寫**
+  （我們用 τ 0.07、GRL 從第 1 步固定 1.0）。
+
+### GRL 暖身（2026-12-04，事後分析，`runs_grl/`）
+
+使用者決定先讓 SpkAdv 從 0 開始。`grl_schedule: dann`（`xlser/train.py` 的 `grl_factor`）：GRL 係數
+= grl_coeff × (2 / (1 + e^(−10p)) − 1)，p = step / max_steps（DANN 的做法；第 300 步 0.46、第 1000 步 0.93），
+speaker 分類器本身從頭照常學習。預設仍為 constant，`configs/train.yaml` 不變，主結果與敏感度分析不受影響。
+- `python scripts/jobs.py grl-warmup`：proposed 與 proposed_no_supcon、敏感度層數（EN 5 / CN 8 / DE 8 / FR 4）、
+  9 task × 5 seeds = 90 runs → `runs_grl/`；`--task DE-CN` 只跑 DE→CN（10 runs）先確認崩潰是否消失。
+- 判讀（看結果前定）：「修好崩潰」只看來源端（沒有 run 的訓練語言 val 停在 30 以下）；
+  目標語言結果與 `runs_sens` 並列報告（`compare_runs.py runs_sens runs_grl`），不據此改主表。
+- 若 SupCon 仍是傷害最大的元件，下一個候選是 τ（論文沒寫）。
 
 ## GPU 使用（2026-12-01 更新）
 

@@ -98,3 +98,19 @@ def test_peft_model_truncation_and_trainable_params():
             layer.bottleneck[2].weight.zero_(); layer.bottleneck[2].bias.zero_()
         H = m.backbone(wav).last_hidden_state
     assert torch.allclose(H, ref, atol=1e-5)
+
+
+def test_grl_schedule():
+    from xlser.train import grl_factor
+    hp = {"grl_coeff": 1.0, "max_steps": 3000}
+    assert grl_factor(hp, 1) == 1.0 and grl_factor(hp, 3000) == 1.0          # default: constant
+    hp["grl_schedule"] = "dann"
+    values = [grl_factor(hp, s) for s in (0, 1, 300, 1500, 3000)]
+    assert values[0] == 0.0 and values[1] < 0.002 and abs(values[-1] - 0.99991) < 1e-4
+    assert values == sorted(values) and abs(values[2] - 0.4621) < 1e-3       # p = 0.1
+    hp["grl_schedule"] = "linear?"
+    try:
+        grl_factor(hp, 1)
+        raise AssertionError("unknown schedule accepted")
+    except ValueError:
+        pass

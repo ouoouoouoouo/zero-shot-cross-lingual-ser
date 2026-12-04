@@ -15,6 +15,9 @@ Kinds (jobs are printed in the order given; within a kind, seeds are the outer l
   sensitivity     sensitivity analysis, step 2: every Table 2 task whose source
                   backbone's layer changed under the fine-tuned selection
                   (runs_dev_layer/selection_finetuned.json), 6 systems x seeds 0-4  -> runs_sens/
+  grl-warmup      post-hoc: the two systems with the speaker adversary (proposed,
+                  proposed_no_supcon), the sensitivity layers, and the gradient
+                  reversal rising from 0 (grl_schedule=dann), 9 tasks x seeds 0-4   -> runs_grl/
 
 Fine-tuned layer selection (fixed 2026-12-01, before any FR- or CN-target result was seen):
   candidates LAYERS below; for backbone X and layer L, upper_bound on X-UR and X-EN with
@@ -86,28 +89,43 @@ def layer_dev_jobs(protocol, wandb):
     return jobs
 
 
-def sensitivity_jobs(protocol, wandb, selection="runs_dev_layer/selection_finetuned.json"):
+def selected_layers(selection="runs_dev_layer/selection_finetuned.json"):
     path = Path(selection)
     if not path.exists():
         sys.exit(f"{path} missing: run scripts/select_layer_finetuned.py first")
-    new = json.loads(path.read_text())["feature_layer"]
+    return json.loads(path.read_text())["feature_layer"]
+
+
+def layer_mapping(layers):
+    """The whole mapping as one --set value, so every run records the same hyper-parameters."""
+    return "{" + ", ".join(f"{bb}: {layers[bb]}" for bb in BACKBONES) + "}"
+
+
+def sensitivity_jobs(protocol, wandb, selection="runs_dev_layer/selection_finetuned.json"):
+    new = selected_layers(selection)
     frozen = yaml.safe_load(open("configs/train.yaml"))["feature_layer"]
     changed = {bb for bb in BACKBONES if new[bb] != frozen[bb]}
     print(f"# layers frozen {frozen} -> fine-tuned selection {new}; changed: {sorted(changed) or 'none'}",
           file=sys.stderr)
     # pass the whole selected mapping, so every sensitivity run records the same hyper-parameters
     # (each task still uses only its own source backbone's layer)
-    layers = "{" + ", ".join(f"{bb}: {new[bb]}" for bb in BACKBONES) + "}"
-    return [cmd(t, s, seed, "runs_sens", "zero-shot-xling-ser-sens", extra=f" 'feature_layer={layers}'",
+    return [cmd(t, s, seed, "runs_sens", "zero-shot-xling-ser-sens", extra=f" 'feature_layer={layer_mapping(new)}'",
                 wandb=wandb)
             for seed in SEEDS for t, v in protocol["tasks"].items() if v["source"] in changed for s in SYSTEMS]
 
 
+def grl_warmup_jobs(protocol, wandb, selection="runs_dev_layer/selection_finetuned.json"):
+    extra = f" 'feature_layer={layer_mapping(selected_layers(selection))}' grl_schedule=dann"
+    return [cmd(t, s, seed, "runs_grl", "zero-shot-xling-ser-grl", extra=extra, wandb=wandb)
+            for seed in SEEDS for t in protocol["tasks"] for s in ("proposed", "proposed_no_supcon")]
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("spec", nargs="+", help="target T | sampler-diag T | layer-dev | sensitivity")
+    ap.add_argument("spec", nargs="+", help="target T | sampler-diag T | layer-dev | sensitivity | grl-warmup")
     ap.add_argument("--no-wandb", action="store_true")
     ap.add_argument("--missing", action="store_true", help="only jobs whose run.json does not exist yet")
+    ap.add_argument("--task", nargs="+", help="only these tasks, e.g. --task DE-CN")
     a = ap.parse_args(argv)
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from xlser.protocol import load_protocol
@@ -125,8 +143,12 @@ def main(argv=None):
             jobs += layer_dev_jobs(protocol, wandb)
         elif kind == "sensitivity":
             jobs += sensitivity_jobs(protocol, wandb)
+        elif kind == "grl-warmup":
+            jobs += grl_warmup_jobs(protocol, wandb)
         else:
             sys.exit(f"unknown job kind {kind}")
+    if a.task:
+        jobs = [j for j in jobs if shlex.split(j)[shlex.split(j).index("--task") + 1] in a.task]
     if a.missing:
         n = len(jobs)
         jobs = [j for j in jobs if not run_json(j).exists()]

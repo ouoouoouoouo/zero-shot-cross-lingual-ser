@@ -49,3 +49,13 @@ def test_no_target_audio_read_before_final_evaluation(dummy, monkeypatch, tmp_pa
     assert run["audit"]["test"] == ["DE"] and run["target_test"]["n"] == 38
     assert run["target_all_supplementary"]["n"] == 339
     assert run["device_name"] == "cpu"
+
+
+def test_grl_warmup_rises_from_zero(dummy, tmp_path):
+    train.main(["--task", "EN-DE", "--system", "proposed_no_supcon", "--manifest-dir", str(dummy / "manifests"),
+                "--out", str(tmp_path), "--backbone", "tiny-random",
+                "--set", "max_steps=6", "eval_every=2", "num_workers=0", "grl_schedule=dann"])
+    run = json.loads((tmp_path / "EN-DE/proposed_no_supcon_seed0/run.json").read_text())
+    grl = [h["grl"] for h in run["history"]]
+    assert run["hparams"]["grl_schedule"] == "dann"
+    assert grl == sorted(grl) and grl[0] < 0.99 and grl[-1] > 0.99           # p = 2/6 ... 6/6

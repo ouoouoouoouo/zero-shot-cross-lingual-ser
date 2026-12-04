@@ -97,3 +97,26 @@ def test_launch_tracks_every_job_with_repeated_gpu_ids(tmp_path):
     ends = {int(r[1]): r for r in rows if r[0] == "end"}
     assert sorted(ends) == list(range(len(cmds)))
     assert {r[2] for r in rows} == {"5.0", "5.1"} and ends[2][4] != "0"
+
+
+def test_grl_warmup_jobs(protocol, tmp_path, monkeypatch, capsys):
+    import shlex
+    layers = {"EN": 5, "CN": 8, "DE": 8, "FR": 4}
+    sel = tmp_path / "sel.json"
+    sel.write_text(json.dumps({"feature_layer": layers}))
+    js = jobs.grl_warmup_jobs(protocol, False, selection=sel)
+    assert len(js) == len(protocol["tasks"]) * 2 * len(jobs.SEEDS)
+    for j in js:
+        args = shlex.split(j)
+        assert args[args.index("--system") + 1] in ("proposed", "proposed_no_supcon")
+        assert args[args.index("--out") + 1] == "runs_grl" and "grl_schedule=dann" in args
+        fl = next(a for a in args if a.startswith("feature_layer="))
+        assert yaml.safe_load(fl.split("=", 1)[1]) == layers      # same mapping as the sensitivity runs
+    # --task keeps only the named tasks
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "configs").symlink_to(ROOT / "configs")
+    (tmp_path / "runs_dev_layer").mkdir()
+    (tmp_path / "runs_dev_layer" / "selection_finetuned.json").write_text(sel.read_text())
+    jobs.main(["grl-warmup", "--task", "DE-CN", "--no-wandb"])
+    out = capsys.readouterr().out.splitlines()
+    assert len(out) == 2 * len(jobs.SEEDS) and all("--task DE-CN " in j for j in out)
