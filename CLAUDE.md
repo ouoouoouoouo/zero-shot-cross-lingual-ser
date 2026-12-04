@@ -378,6 +378,10 @@ speaker 分類器本身從頭照常學習。預設仍為 constant，`configs/tra
   9 task × 5 seeds = 90 runs → `runs_grl/`；`--task DE-CN` 只跑 DE→CN（10 runs）先確認崩潰是否消失。
 - 判讀（看結果前定）：「修好崩潰」只看來源端（沒有 run 的訓練語言 val 停在 30 以下）；
   目標語言結果與 `runs_sens` 並列報告（`compare_runs.py runs_sens runs_grl`），不據此改主表。
+  補充（DE→CN 10 個 run 跑完、尚未看任何輸出時寫下）：「停在 30 以下」包含兩種，兩種都要是 0 才算修好：
+  `!` best val ≤ 30（從頭就沒學起來，`runs_sens` 的 s0 / s2 / s4 即此型：25.0 / 25.0 / 29.6）；
+  `L` best val > 30 但結束時 val ≤ 30（GRL 變強後才崩，選到的 checkpoint 在崩潰之前，會把崩潰藏起來）。
+  `python scripts/seed_check.py runs_grl --task DE-CN` 逐 seed 列出並計數。
 - 若 SupCon 仍是傷害最大的元件，下一個候選是 τ（論文沒寫）。
 
 ## GPU 使用（2026-12-01 更新）
