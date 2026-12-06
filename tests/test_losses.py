@@ -30,6 +30,53 @@ def test_matches_equation_8():
         assert abs(got - naive_eq8(h, y, g, 0.5, lam)) < 1e-4
 
 
+def test_matches_equation_8_at_the_paper_settings_with_gradient():
+    """The paper's batch (3 languages x 4 classes x 3), tau 0.07 and |h| about 10 as in the runs, in float64:
+    the loss and its gradient equal the term-by-term version (written with torch ops so autograd follows it)."""
+    torch.manual_seed(1)
+    g = torch.arange(3).repeat_interleave(12)
+    y = torch.arange(4).repeat_interleave(3).repeat(3)
+    h = (10 * torch.randn(36, 768, dtype=torch.float64)).requires_grad_(True)
+    h_ref = h.detach().clone().requires_grad_(True)
+    z = F.normalize(h_ref, dim=-1)
+    total = 0.0
+    for i in range(36):
+        P = [p for p in range(36) if p != i and y[p] == y[i]]
+        denom = sum(torch.exp(z[i] @ z[a] / 0.07) for a in range(36) if a != i)
+        w = {p: (2.5 if g[p] != g[i] else 1.0) for p in P}
+        total = total - sum(w[p] * torch.log(torch.exp(z[i] @ z[p] / 0.07) / denom) for p in P) / sum(w.values())
+    ref = total / 36
+    got = language_aware_supcon(h, y, g, temperature=0.07, lam=2.5)
+    ref.backward()
+    got.backward()
+    assert abs(got.item() - ref.item()) < 1e-10
+    assert (h.grad - h_ref.grad).abs().max() < 1e-12
+
+
+def test_collapsed_batch_gives_log_of_the_other_clips():
+    """All embeddings identical (the collapse seen in the runs): every log-probability is -ln(n - 1)."""
+    g = torch.arange(3).repeat_interleave(12)
+    y = torch.arange(4).repeat_interleave(3).repeat(3)
+    h = torch.randn(1, 768).expand(36, -1)
+    assert abs(language_aware_supcon(h, y, g, 0.07, 2.5).item() - math.log(35)) < 1e-4
+
+
+def test_grl_reverses_and_scales_the_gradient():
+    from xlser.model import GradReverse
+    torch.manual_seed(0)
+    head = torch.nn.Sequential(torch.nn.Linear(8, 16), torch.nn.ReLU(), torch.nn.Linear(16, 5)).double()
+    h, s = torch.randn(12, 8, dtype=torch.float64), torch.randint(0, 5, (12,))
+    grads = {}
+    for coeff in (None, 1.0, 0.46):
+        x = h.clone().requires_grad_(True)
+        head.zero_grad()
+        F.cross_entropy(head(x if coeff is None else GradReverse.apply(x, coeff)), s).backward()
+        grads[coeff] = (x.grad.clone(), head[0].weight.grad.clone())
+    for coeff in (1.0, 0.46):
+        assert torch.equal(grads[coeff][0], -coeff * grads[None][0])  # the encoder gets the reversed gradient
+        assert torch.equal(grads[coeff][1], grads[None][1])            # the speaker classifier learns as usual
+
+
 def test_cross_lingual_pairs_weigh_more():
     # anchor 0 (lang 0) is close to its same-language positive, far from its cross-lingual one:
     # a larger lambda must increase the loss.

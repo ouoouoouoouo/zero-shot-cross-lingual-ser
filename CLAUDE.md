@@ -398,6 +398,27 @@ speaker 分類器本身從頭照常學習。預設仍為 constant，`configs/tra
   B1 / B2 / w/o SpkAdv / UB 沒有 speaker 對抗，不受 GRL 排程影響，直接沿用 runs_sens；stderr 會列出被取代的格子、
   它們與原格子差在哪些超參數、各資料夾的 GPU 型號）；LaTeX 表 `latex_table.py runs_sens+runs_grl --setting ...`。
 
+### loss 核對（2026-12-06）
+
+使用者懷疑 loss 算錯。用論文式 (5)–(8) 逐項寫成迴圈當參考版本，在相同輸入上比對兩份分開寫的實作：
+- 本 repo 的 `xlser/losses.py`。
+- 使用者碩論 repo（`ouoouoouoouo/master-degree`）`contrastive/xclap.py` 的 `supcon_loss`，它的 `--loss supcon` 也是 Mi 等人的方法。
+
+結果（float64）：
+- 論文的 batch（3 × 4 × 3、τ 0.07、|h| 約 10）和碩論的 batch（2 × 4 × 16）都測過，兩份實作與參考版本的差都在 2e-15 以內。
+- 本 repo 的梯度與參考版本相同。
+- 兩份 GRL 都把梯度剛好乘上 −係數，speaker 分類器自己的梯度不變。
+- 全部特徵重疊時 SupCon = ln(n − 1)：論文的 batch 為 ln 35 = 3.555，碩論的 batch 為 ln 127 = 4.844，即 runs 裡看到的崩潰值。
+- 式 (10) 是 speaker 的 CE，式 (12) 的組合見 `xlser/train.py`。
+
+**公式沒有算錯。** 與論文的差距要從論文沒寫的設定（τ、GRL 排程）或論文結果本身找。
+對應測試在 `tests/test_losses.py`：論文設定下的式 (8) 與梯度、崩潰值、GRL 梯度。
+
+「拿另一個方法（如碩論的 xclap）在同資料比，若它比 Proposed 好就是 loss 錯」不能當正確性檢驗：
+- 方法本來就可能輸給另一個方法。
+- 只差 loss 的對照已經有了：同一份程式碼的 B2 vs Proposed。
+- 碩論 repo 也有同樣的對照：`ce_n64` vs `supcon_n64`，兩者 batch、seed 完全相同，但設定不同（WavLM-Large、IEMOCAP + 泰文）。
+
 ## GPU 使用（2026-12-01 更新）
 
 - **之後使用 GPU 0、1、2、3（4 × RTX 4090 24GB）**：`--gpus 0 1 2 3` / `bash scripts/run_target.sh FR 0 1 2 3`。
