@@ -19,7 +19,7 @@ import json
 from pathlib import Path
 
 SYSTEMS = ["baseline1", "baseline2", "baseline2_hier", "proposed_no_spk", "proposed_no_supcon", "proposed",
-           "upper_bound"]
+           "xclap", "upper_bound"]
 LABELS = ["neu", "hap", "ang", "sad"]  # configs/protocol.yaml label order
 COLLAPSED = 30.0
 
@@ -42,7 +42,7 @@ def main(argv=None):
             pred = [sum(c) for c in zip(*r["target_test"]["confusion"])]
             top = max(range(len(pred)), key=lambda i: pred[i])
             last = h[-1]
-            losses = " ".join(f"{k} {last[k]:.2f}" for k in ("ce", "supcon", "spk") if k in last)
+            losses = " ".join(f"{k} {last[k]:.2f}" for k in ("ce", "xclap", "supcon", "spk") if k in last)
             grl = lambda x: f"  grl {x['grl']:.2f}" if "grl" in x else ""
             flag = ("!" if r["best_val_mean_uar"] <= COLLAPSED
                     else "L" if last["val_mean_uar"] <= COLLAPSED else " ")

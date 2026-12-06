@@ -73,3 +73,8 @@ systems:
 # cross-lingual sampler, no SupCon, no speaker-adversarial loss.
 analysis_systems:
   baseline2_hier:   {train_langs: [source, non_target], sampler: hierarchical, supcon: false, spkadv: false}
+  # xclap (2026-12-06): the cross-lingual contrastive method of the user's thesis repository
+  # (ouoouoouoouo/master-degree, contrastive/xclap.py), compared with the paper's method on the same data,
+  # splits and batches. Pure KL contrastive loss over every pair of clips from two different languages
+  # (no CE); predictions by nearest class centroid of training-language clips. Details in xlser/losses.py.
+  xclap:            {train_langs: [source, non_target], sampler: hierarchical, supcon: false, spkadv: false, loss: xclap}

@@ -80,6 +80,7 @@ class RunPlan:
     target_all: tuple = field(repr=False)    # all target rows (supplementary, zero-shot only)
     speakers: tuple = field(repr=False)      # speaker-classifier classes, from `train` only
     protocol_sha256: str = ""
+    loss: str = "ce"                         # "ce" (+ SupCon / SpkAdv per the flags) or "xclap"
 
     def audit(self):
         """Human-readable record of what each stage saw (written to run.json)."""
@@ -116,6 +117,9 @@ def build_plan(protocol, task, system, manifest_dir="data/manifests", backbone=N
         raise KeyError(f"unknown system {system}; choose from "
                        f"{list(protocol['systems']) + list(protocol.get('analysis_systems', {}))}")
     sysc = protocol["analysis_systems" if analysis else "systems"][system]
+    loss = sysc.get("loss", "ce")
+    if loss not in ("ce", "xclap") or (loss == "xclap" and (sysc["supcon"] or sysc["spkadv"])):
+        raise ValueError(f"system {system}: loss {loss!r} (ce | xclap; xclap takes no SupCon / SpkAdv)")
     source, target = t["source"], t["target"]
     non_target = tuple(l for l in protocol["corpora"] if l not in (source, target))
     roles = {"source": (source,), "non_target": non_target, "target": (target,)}
@@ -141,7 +145,7 @@ def build_plan(protocol, task, system, manifest_dir="data/manifests", backbone=N
         train=tuple(train), val=tuple(val), test=tuple(test),
         target_all=tuple(target_rows) if zero_shot else (),
         speakers=tuple(sorted({speaker_key(r) for r in train})),
-        protocol_sha256=protocol["_sha256"],
+        protocol_sha256=protocol["_sha256"], loss=loss,
     )
     check_isolation(plan, protocol)
     return plan

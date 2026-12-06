@@ -3,7 +3,7 @@ import math
 import torch
 import torch.nn.functional as F
 
-from xlser.losses import language_aware_supcon
+from xlser.losses import language_aware_supcon, xclap_loss
 
 
 def naive_eq8(h, y, g, tau, lam):
@@ -161,3 +161,43 @@ def test_grl_schedule():
         raise AssertionError("unknown schedule accepted")
     except ValueError:
         pass
+
+
+def thesis_xclap(zs, zt, ys, yt, s_src, s_tgt, target):
+    """contrastive/xclap.py of the thesis repository (xclap_loss, intra 0), written out:
+    1/2 (KL(T(M) || softmax(s_src Zs Zt^T)) + KL(T(M^T) || softmax(s_tgt Zt Zs^T))), KL averaged over rows."""
+    def kl_rows(logits, M):
+        t = M.softmax(-1) if target == "softmax" else M / M.sum(-1, keepdim=True).clamp(min=1)
+        return F.kl_div(logits.log_softmax(-1), t, reduction="batchmean")
+    M = (ys[:, None] == yt[None]).to(zs.dtype)   # (the thesis code uses float32, as z there)
+    return 0.5 * (kl_rows(s_src * zs @ zt.T, M) + kl_rows(s_tgt * zt @ zs.T, M.T))
+
+
+def test_xclap_loss_with_two_languages_is_the_thesis_loss():
+    g = torch.Generator().manual_seed(0)
+    for n, target, (s_src, s_tgt) in [(16, "softmax", (1 / 0.07, 1 / 0.07)), (12, "softmax", (5.0, 50.0)),
+                                      (12, "norm", (10.0, 30.0))]:
+        zs = F.normalize(torch.randn(n, 32, generator=g, dtype=torch.float64), dim=-1)
+        zt = F.normalize(torch.randn(n, 32, generator=g, dtype=torch.float64), dim=-1)
+        ys, yt = torch.randint(0, 4, (n,), generator=g), torch.randint(0, 4, (n,), generator=g)
+        z = torch.cat([zs, zt]).requires_grad_(True)
+        langs = torch.cat([torch.zeros(n, dtype=torch.long), torch.ones(n, dtype=torch.long)])
+        got = xclap_loss(z, torch.cat([ys, yt]), langs, torch.tensor([s_src, s_tgt], dtype=torch.float64), target)
+        assert abs(got.item() - thesis_xclap(zs, zt, ys, yt, s_src, s_tgt, target).item()) < 1e-12
+        got.backward()
+        assert torch.isfinite(z.grad).all()
+
+
+def test_xclap_loss_uses_only_pairs_from_two_languages():
+    """Three languages (the hierarchical batch): moving a clip's same-language partners changes nothing."""
+    g = torch.Generator().manual_seed(1)
+    langs = torch.arange(3).repeat_interleave(12)
+    y = torch.arange(4).repeat_interleave(3).repeat(3)
+    z = F.normalize(torch.randn(36, 16, generator=g), dim=-1)
+    base = xclap_loss(z, y, langs, torch.full((3,), 14.0))
+    # one clip per language moved: only rows of the other languages see it, so the loss changes ...
+    z2 = z.clone()
+    z2[0] = F.normalize(torch.randn(16, generator=g), dim=-1)
+    assert abs(xclap_loss(z2, y, langs, torch.full((3,), 14.0)) - base) > 1e-4
+    # ... but a batch of a single language has no pair at all
+    assert xclap_loss(z[:12], y[:12], langs[:12], torch.full((3,), 14.0)).item() == 0.0

@@ -398,6 +398,14 @@ speaker 分類器本身從頭照常學習。預設仍為 constant，`configs/tra
   B1 / B2 / w/o SpkAdv / UB 沒有 speaker 對抗，不受 GRL 排程影響，直接沿用 runs_sens；stderr 會列出被取代的格子、
   它們與原格子差在哪些超參數、各資料夾的 GPU 型號）；LaTeX 表 `latex_table.py runs_sens+runs_grl --setting ...`。
 
+- **9 個 task 結果（2026-12-06，90 runs，全在 4090）：崩潰全部修好。** `!` 0 / 90、`L` 0 / 90。
+  `compare_runs.py runs_sens runs_sens+runs_grl` 的 UAR 平均：
+  - Proposed 68.9 → 71.1（+2.2）。其中 DE→CN 的 +25.4 是去掉了崩潰；其餘 8 個 task 變化 −4.6 至 +3.1（平均 −0.7），在 seed 雜訊內。
+  - w/o SupCLR 73.6 → 73.2，不變。
+  - **P − B2 仍為負**：9 個 task 平均 −4.7，8 / 9 為負，只有 EN→CN +0.8（論文 +9.1）。F1 也一樣（−4.3）。
+  - 相對 B2 75.8：只加 SpkAdv（暖身）−2.6，只加 SupCon −4.9，兩個都加 −4.7。SupCon 仍是傷害最大的元件。
+  - 結論：GRL 暖身只解決崩潰，不改變「Proposed 未勝過 B2」。公式已核對無誤（見下節），下一個候選仍是 τ，只能用來源端 / dev 證據選。
+
 ### loss 核對（2026-12-06）
 
 使用者懷疑 loss 算錯。用論文式 (5)–(8) 逐項寫成迴圈當參考版本，在相同輸入上比對兩份分開寫的實作：
@@ -418,6 +426,38 @@ speaker 分類器本身從頭照常學習。預設仍為 constant，`configs/tra
 - 方法本來就可能輸給另一個方法。
 - 只差 loss 的對照已經有了：同一份程式碼的 B2 vs Proposed。
 - 碩論 repo 也有同樣的對照：`ce_n64` vs `supcon_n64`，兩者 batch、seed 完全相同，但設定不同（WavLM-Large、IEMOCAP + 泰文）。
+
+### xclap 對 Mi 等人（2026-12-06，方法比較，看到任何 xclap 結果之前登記）
+
+使用者想在論文的資料、切分上，拿自己碩論的方法 xclap（`ouoouoouoouo/master-degree` 的 `contrastive/xclap.py`）
+跟 Mi 等人的方法比。這是方法比較，**不是** loss 正確性的檢驗：公式已另外核對過。
+
+**系統 `xclap`**（`protocol.yaml` 的 `analysis_systems`，不計入 protocol hash，仍為 617c5af8…）：
+- 訓練語言、hierarchical sampler 與 Proposed 相同，同 seed 時 batch 完全一樣。
+- loss 只有 xclap，沒有 CE、SupCon、SpkAdv。
+- **loss**（`xlser/losses.py` 的 `xclap_loss`）：
+  - 範圍：batch 內所有「兩句來自不同語言」的配對，同語言配對不進 loss（碩論預設 intra 0）。
+  - 公式：KL(T(M) ‖ softmax(s · cos))；T(M) 是情緒相同矩陣的列 softmax（碩論預設 `--target-dist softmax`）。
+  - 溫度：每個訓練語言一個可學的 scale，初始 1/0.07，夾在 [1, 100]。
+  - 只有兩種語言、兩邊句數相同時，等於碩論的 xclap_loss，差 < 1e-12（`tests/test_losses.py`）。
+- **head**：同一個 pooled h 後接 Linear(768, 768)–ReLU–Linear(768, 256)，再 L2 normalize（碩論預設 `--proj mlp --dim 256`）。
+- **分類**：最近類別中心（cosine），沒有 CE head。
+  - 類別中心：每個（訓練語言, 類別）每個 seed 固定抽最多 50 句訓練資料；每個語言各自取平均，再對語言平均，最後 normalize。
+  - checkpoint 選擇（訓練語言 val 平均 UAR，每 100 步）和最後的目標評估都用它。目標資料在最後評估之前完全不碰（端到端測試有驗）。
+- **其他全部與 `runs_sens` / `runs_grl` 相同**：層數 EN 5 / CN 8 / DE 8 / FR 4、PEFT、所有可訓練參數 lr 3e-4、3000 步、batch 36、grad clip 5。
+- **與碩論模型的差別**：
+  - 碩論用 WavLM-Large 全微調、加權層和；這裡用各來源語言的 wav2vec 2.0 Base + PEFT，取截斷後最後一層。
+  - 碩論 lr 為 2e-5 / 1e-3；這裡全部 3e-4。
+  - 碩論每步 2 × 4 × 16 = 128 句；這裡 3 × 4 × 3 = 36 句。
+  - 碩論報最後一個 epoch；這裡用訓練語言 val 選 checkpoint。
+  - 比的是 loss 與 head，backbone 固定。
+- **跑法**（45 runs，GPU 0–3）：`python scripts/jobs.py xclap | python scripts/launch.py --gpus 0 1 2 3 --logdir logs/xclap` → `runs_xclap/`。
+- **判讀（事先固定）**：
+  1. 先檢查崩潰：`seed_check.py runs_xclap --task T`。崩了就照實報告，不調參。
+  2. 再比較：`python scripts/system_table.py runs_sens+runs_grl+runs_xclap --systems baseline2 proposed proposed_no_supcon proposed_no_spk xclap --diff xclap-proposed xclap-baseline2`，test UAR、`--metric f1`、`--on all`（整個目標語料，DE / FR 的 test 只有 38 / 42 句）都報。
+  3. Proposed 用 `runs_grl` 的（GRL 暖身，不崩潰的版本）。
+  4. 報每個 task 的 mean ± std、同 seed 配對差、平均、幾個 task 較高。
+  5. 誰高只代表這個設定下兩種方法的比較，不代表 Mi 的 loss 實作對或錯。xclap 的任何設定都不依目標結果調整。
 
 ## GPU 使用（2026-12-01 更新）
 

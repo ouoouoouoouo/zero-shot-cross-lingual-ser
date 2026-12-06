@@ -26,7 +26,7 @@ import yaml
 from torch.utils.data import DataLoader
 
 from .data import SERDataset, collate
-from .losses import language_aware_supcon
+from .losses import language_aware_supcon, xclap_loss
 from .metrics import per_language, uar_f1
 from .model import SERModel
 from .protocol import build_plan, load_protocol
@@ -66,24 +66,71 @@ def seed_all(seed, deterministic=False):
         torch.backends.cuda.enable_math_sdp(True)
 
 
-@torch.no_grad()
-def predict(model, rows, plan, hp, device, batch_size=None):
-    """batch_size=1 makes every prediction independent of the other utterances:
-    group-norm wav2vec 2.0 checkpoints run without an attention mask, so zero
-    padding (i.e. the other utterances' lengths) would otherwise leak into each
-    output. Used for all target evaluation; val batches are length-sorted."""
+def eval_loader(rows, plan, hp, batch_size=None):
     ds = SERDataset(rows, plan.labels, max_sec=hp["max_eval_sec"], train=False)
     order = sorted(range(len(ds)), key=lambda i: (sf.info(rows[i]["path"]).frames / sf.info(rows[i]["path"]).samplerate,
                                                   rows[i]["path"]))
-    dl = DataLoader(torch.utils.data.Subset(ds, order), batch_size=batch_size or hp["eval_batch_size"],
-                    collate_fn=collate, num_workers=hp["num_workers"])
+    return DataLoader(torch.utils.data.Subset(ds, order), batch_size=batch_size or hp["eval_batch_size"],
+                      collate_fn=collate, num_workers=hp["num_workers"])
+
+
+@torch.no_grad()
+def predict(model, rows, plan, hp, device, batch_size=None, centroids=None):
+    """batch_size=1 makes every prediction independent of the other utterances:
+    group-norm wav2vec 2.0 checkpoints run without an attention mask, so zero
+    padding (i.e. the other utterances' lengths) would otherwise leak into each
+    output. Used for all target evaluation; val batches are length-sorted.
+    xclap (centroids given): the nearest class centroid (cosine) instead of the emotion head."""
+    if centroids is not None:
+        y_true, z = embed(model, rows, plan, hp, device, batch_size)
+        return y_true, (z @ centroids.T).argmax(1)
     model.eval()
-    y_true, y_pred = np.zeros(len(ds), int), np.zeros(len(ds), int)
-    for b in dl:
+    y_true, y_pred = np.zeros(len(rows), int), np.zeros(len(rows), int)
+    for b in eval_loader(rows, plan, hp, batch_size):
         logits = model(b["wav"].to(device), b["lengths"].to(device))["emotion"]
         y_pred[b["index"].numpy()] = logits.argmax(-1).cpu().numpy()
         y_true[b["index"].numpy()] = b["label"].numpy()
     return y_true, y_pred
+
+
+@torch.no_grad()
+def embed(model, rows, plan, hp, device, batch_size=None):
+    """xclap: (labels, L2-normalised embeddings z) of the rows, in row order."""
+    model.eval()
+    y_true, z = np.zeros(len(rows), int), None
+    for b in eval_loader(rows, plan, hp, batch_size):
+        v = model(b["wav"].to(device), b["lengths"].to(device))["z"].float().cpu().numpy()
+        z = np.zeros((len(rows), v.shape[1]), np.float32) if z is None else z
+        z[b["index"].numpy()] = v
+        y_true[b["index"].numpy()] = b["label"].numpy()
+    return y_true, z
+
+
+def centroid_rows(plan, k, seed):
+    """xclap: up to k TRAINING rows per (training language, class), drawn once per seed (sorted by utt_id
+    first, so the draw does not depend on manifest order). Their embeddings give the class centroids for
+    every val evaluation and for the final target evaluation."""
+    rng = random.Random(seed)
+    out = []
+    for lang in plan.train_langs:
+        for label in plan.labels:
+            rows = sorted((r for r in plan.train if r["lang"] == lang and r["label"] == label),
+                          key=lambda r: r["utt_id"])
+            out += rng.sample(rows, min(k, len(rows)))
+    return out
+
+
+def centroids(model, rows, plan, hp, device):
+    """xclap: one centroid per class, the L2-normalised mean over the training languages of each language's
+    mean embedding of that class (languages weigh equally, as in the hierarchical sampler)."""
+    y, z = embed(model, rows, plan, hp, device)
+    langs = np.array([r["lang"] for r in rows])
+    C = []
+    for k in range(len(plan.labels)):
+        per_lang = [z[(langs == l) & (y == k)].mean(0) for l in plan.train_langs if ((langs == l) & (y == k)).any()]
+        c = np.mean(per_lang, axis=0)
+        C.append(c / np.linalg.norm(c))
+    return np.stack(C)
 
 
 def class_weights(rows, labels, device):
@@ -153,7 +200,9 @@ def fit(model, plan, hp, device, log, tracker=None):
     params = [p for p in model.parameters() if p.requires_grad]
     opt = torch.optim.AdamW(params, lr=hp["lr"], weight_decay=hp["weight_decay"])
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lr_lambda(hp))
-    losses = ["ce"] + (["supcon"] if plan.supcon else []) + (["spk"] if plan.spkadv else [])
+    losses = (["xclap"] if plan.loss == "xclap" else ["ce"]) + (["supcon"] if plan.supcon else []) \
+        + (["spk"] if plan.spkadv else [])
+    cent_rows = centroid_rows(plan, hp.get("xclap_centroid_k", 50), hp["seed"]) if plan.loss == "xclap" else None
     best, best_step, best_state, bad, history = -1.0, 0, None, 0, []
     val_rows = list(plan.val)
     sums, n, t0 = dict.fromkeys(losses + ["grad_norm", "h_norm"], 0.0), 0, time.time()
@@ -163,8 +212,13 @@ def fit(model, plan, hp, device, log, tracker=None):
             model.grl_coeff = grl_factor(hp, step)
         out = model(b["wav"].to(device), b["lengths"].to(device))
         y = b["label"].to(device)
-        terms = {"ce": F.cross_entropy(out["emotion"], y, weight=ce_weight)}
-        loss = terms["ce"]
+        if plan.loss == "xclap":
+            langs = torch.tensor([lang_id[l] for l in b["lang"]], device=device)
+            terms = {"xclap": xclap_loss(out["z"], y, langs, model.scales(), hp.get("xclap_target", "softmax"))}
+            loss = terms["xclap"]
+        else:
+            terms = {"ce": F.cross_entropy(out["emotion"], y, weight=ce_weight)}
+            loss = terms["ce"]
         if plan.supcon:
             langs = torch.tensor([lang_id[l] for l in b["lang"]], device=device)
             terms["supcon"] = language_aware_supcon(out["h"], y, langs, hp["temperature"], hp["lambda_xling"])
@@ -185,7 +239,8 @@ def fit(model, plan, hp, device, log, tracker=None):
         if step % hp["eval_every"] and step != hp["max_steps"]:
             continue
 
-        y_true, y_pred = predict(model, val_rows, plan, hp, device)
+        C = centroids(model, cent_rows, plan, hp, device) if cent_rows is not None else None
+        y_true, y_pred = predict(model, val_rows, plan, hp, device, centroids=C)
         model.train()
         val = per_language(y_true, y_pred, [r["lang"] for r in val_rows], len(plan.labels))
         rec = {"step": step, **{k: round(v / n, 4) for k, v in sums.items()}, "lr": sched.get_last_lr()[0],
@@ -194,6 +249,8 @@ def fit(model, plan, hp, device, log, tracker=None):
                "sec": round(time.time() - t0, 1)}
         if plan.spkadv:
             rec["grl"] = round(model.grl_coeff, 4)
+        if plan.loss == "xclap":
+            rec["scales"] = [round(x, 2) for x in model.scales().tolist()]
         history.append(rec)
         log(json.dumps(rec))
         if tracker is not None:
@@ -278,14 +335,27 @@ def main(argv=None):
     if plan.backbone == "tiny-random":
         feature_layer = min(feature_layer, 2)
     log(f"feature_layer {feature_layer} ({plan.source} backbone)")
+    xclap = {"dim": hp.get("xclap_dim", 256), "init_tau": hp.get("xclap_init_tau", 0.07),
+             "target": hp.get("xclap_target", "softmax"), "centroid_k": hp.get("xclap_centroid_k", 50)} \
+        if plan.loss == "xclap" else None
     model = SERModel(plan.backbone, len(plan.labels), len(plan.speakers) if plan.spkadv else 0,
                      feature_layer, hp["lora_rank"], hp["lora_alpha"], hp["lora_dropout"], hp["adapter_dim"],
-                     hp["spk_hidden"], hp["spk_dropout"], hp["grl_coeff"]).to(a.device)
+                     hp["spk_hidden"], hp["spk_dropout"], hp["grl_coeff"],
+                     proj_dim=xclap["dim"] if xclap else 0, n_scales=len(plan.train_langs),
+                     init_tau=xclap["init_tau"] if xclap else 0.07).to(a.device)
+    if xclap:
+        log(f"xclap: {xclap}; scales per training language {list(plan.train_langs)}")
     train_info = fit(model, plan, hp, a.device, log, tracker)
+    C = None
+    if xclap:  # class centroids of the best checkpoint, from the same training rows as during model selection
+        rows = centroid_rows(plan, xclap["centroid_k"], hp["seed"])
+        C = centroids(model, rows, plan, hp, a.device)
+        xclap.update(n_centroid_rows=len(rows), scales=[round(x, 3) for x in model.scales().tolist()],
+                     centroid_cos=(C @ C.T).round(4).tolist())
 
     # ---- target evaluation: first and only access to target audio ----
     n = len(plan.labels)
-    y_true, y_pred = predict(model, list(plan.test), plan, hp, a.device, batch_size=1)
+    y_true, y_pred = predict(model, list(plan.test), plan, hp, a.device, batch_size=1, centroids=C)
     result = {"target_test": uar_f1(y_true, y_pred, n)}
     with open(out / "target_test_predictions.csv", "w", newline="") as f:
         w = csv.writer(f)
@@ -293,13 +363,13 @@ def main(argv=None):
         for r, p in zip(plan.test, y_pred):
             w.writerow([r["utt_id"], r["label"], plan.labels[p]])
     if plan.zero_shot:  # supplementary: whole target corpus (never trained on, so also unseen)
-        yt, yp = predict(model, list(plan.target_all), plan, hp, a.device, batch_size=1)
+        yt, yp = predict(model, list(plan.target_all), plan, hp, a.device, batch_size=1, centroids=C)
         result["target_all_supplementary"] = uar_f1(yt, yp, n)
 
     summary = {"task": a.task, "system": a.system, "backbone": plan.backbone, "tag": a.tag, "dev": plan.dev,
                "analysis": plan.analysis,
                "protocol_sha256": plan.protocol_sha256, "hparams_sha256": hp_sha, "git_commit": git_commit(), "device_name": device_name, "hparams": hp, "audit": audit,
-               **train_info, **result}
+               **({"xclap": xclap} if xclap else {}), **train_info, **result}
     (out / "run.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False))
     if tracker is not None:
         # target numbers go to the run summary only, after training has finished

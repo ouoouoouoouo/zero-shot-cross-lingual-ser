@@ -18,6 +18,9 @@ Kinds (jobs are printed in the order given; within a kind, seeds are the outer l
   grl-warmup      post-hoc: the two systems with the speaker adversary (proposed,
                   proposed_no_supcon), the sensitivity layers, and the gradient
                   reversal rising from 0 (grl_schedule=dann), 9 tasks x seeds 0-4   -> runs_grl/
+  xclap           method comparison: the thesis repository's cross-lingual contrastive
+                  method (analysis system xclap) with the sensitivity layers and the
+                  proposed method's batches, 9 tasks x seeds 0-4                    -> runs_xclap/
 
 Fine-tuned layer selection (fixed 2026-12-01, before any FR- or CN-target result was seen):
   candidates LAYERS below; for backbone X and layer L, upper_bound on X-UR and X-EN with
@@ -120,9 +123,16 @@ def grl_warmup_jobs(protocol, wandb, selection="runs_dev_layer/selection_finetun
             for seed in SEEDS for t in protocol["tasks"] for s in ("proposed", "proposed_no_supcon")]
 
 
+def xclap_jobs(protocol, wandb, selection="runs_dev_layer/selection_finetuned.json"):
+    """Same layers (and so the same hyper-parameters) as runs_sens / runs_grl: only the system differs."""
+    extra = f" 'feature_layer={layer_mapping(selected_layers(selection))}'"
+    return [cmd(t, "xclap", seed, "runs_xclap", "zero-shot-xling-ser-xclap", extra=extra, wandb=wandb)
+            for seed in SEEDS for t in protocol["tasks"]]
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("spec", nargs="+", help="target T | sampler-diag T | layer-dev | sensitivity | grl-warmup")
+    ap.add_argument("spec", nargs="+", help="target T | sampler-diag T | layer-dev | sensitivity | grl-warmup | xclap")
     ap.add_argument("--no-wandb", action="store_true")
     ap.add_argument("--missing", action="store_true", help="only jobs whose run.json does not exist yet")
     ap.add_argument("--task", nargs="+", help="only these tasks, e.g. --task DE-CN")
@@ -145,6 +155,8 @@ def main(argv=None):
             jobs += sensitivity_jobs(protocol, wandb)
         elif kind == "grl-warmup":
             jobs += grl_warmup_jobs(protocol, wandb)
+        elif kind == "xclap":
+            jobs += xclap_jobs(protocol, wandb)
         else:
             sys.exit(f"unknown job kind {kind}")
     if a.task:

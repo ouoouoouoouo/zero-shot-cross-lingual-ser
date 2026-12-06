@@ -14,9 +14,15 @@ weight gating [31] and builds its baselines "as in [14]" (Han et al., ICASSP
 - weight gating: each layer's input is scaled by sigmoid(g), g in R^768, g = 1 at init.
 
 The emotion head is a single linear layer, as in the paper's Eq. (11).
+
+The xclap analysis system (proj_dim > 0) adds the thesis repository's projection head (Linear-ReLU-Linear to
+proj_dim, then L2 normalisation: out["z"]) and one learnable contrastive scale per training language.
 """
+import math
+
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 from transformers import Wav2Vec2Config, Wav2Vec2Model
 from transformers.models.wav2vec2.modeling_wav2vec2 import Wav2Vec2EncoderLayer
 
@@ -92,7 +98,8 @@ def load_backbone(name):
 
 class SERModel(nn.Module):
     def __init__(self, backbone, n_labels, n_speakers=0, feature_layer=12, lora_rank=8, lora_alpha=16,
-                 lora_dropout=0.1, adapter_dim=48, spk_hidden=256, spk_dropout=0.1, grl_coeff=1.0):
+                 lora_dropout=0.1, adapter_dim=48, spk_hidden=256, spk_dropout=0.1, grl_coeff=1.0,
+                 proj_dim=0, n_scales=0, init_tau=0.07):
         super().__init__()
         self.backbone = backbone if isinstance(backbone, nn.Module) else load_backbone(backbone)
         for p in self.backbone.parameters():
@@ -112,6 +119,16 @@ class SERModel(nn.Module):
             self.speaker_head = nn.Sequential(nn.Linear(d, spk_hidden), nn.ReLU(), nn.Dropout(spk_dropout),
                                               nn.Linear(spk_hidden, n_speakers))
         self.grl_coeff = grl_coeff
+        # xclap: projection head as in the thesis (contrastive/xclap.py, proj "mlp") and one learnable scale per
+        # training language, log-parameterised and initialised to 1 / init_tau as there
+        self.proj = None
+        if proj_dim:
+            self.proj = nn.Sequential(nn.Linear(d, d), nn.ReLU(), nn.Linear(d, proj_dim))
+            self.log_scale = nn.Parameter(torch.full((n_scales,), math.log(1 / init_tau)))
+
+    def scales(self):
+        """xclap: the contrastive scales, clamped to [1, 100] as in the thesis."""
+        return self.log_scale.clamp(math.log(1.0), math.log(100.0)).exp()
 
     def trainable_state_dict(self):
         names = {n for n, p in self.named_parameters() if p.requires_grad}
@@ -129,4 +146,6 @@ class SERModel(nn.Module):
         out = {"h": h, "emotion": self.emotion_head(h)}
         if self.speaker_head is not None:
             out["speaker"] = self.speaker_head(GradReverse.apply(h, self.grl_coeff))  # Eq. (9)
+        if self.proj is not None:
+            out["z"] = F.normalize(self.proj(h), dim=-1)
         return out

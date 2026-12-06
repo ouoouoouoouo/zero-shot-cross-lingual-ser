@@ -120,3 +120,18 @@ def test_grl_warmup_jobs(protocol, tmp_path, monkeypatch, capsys):
     jobs.main(["grl-warmup", "--task", "DE-CN", "--no-wandb"])
     out = capsys.readouterr().out.splitlines()
     assert len(out) == 2 * len(jobs.SEEDS) and all("--task DE-CN " in j for j in out)
+
+
+def test_xclap_jobs(protocol, tmp_path):
+    import shlex
+    layers = {"EN": 5, "CN": 8, "DE": 8, "FR": 4}
+    sel = tmp_path / "sel.json"
+    sel.write_text(json.dumps({"feature_layer": layers}))
+    js = jobs.xclap_jobs(protocol, False, selection=sel)
+    assert len(js) == len(protocol["tasks"]) * len(jobs.SEEDS)
+    for j in js:
+        args = shlex.split(j)
+        assert args[args.index("--system") + 1] == "xclap" and args[args.index("--out") + 1] == "runs_xclap"
+        fl = next(a for a in args if a.startswith("feature_layer="))
+        assert yaml.safe_load(fl.split("=", 1)[1]) == layers      # the same layers as runs_sens / runs_grl
+        assert not any(a.startswith(("grl_schedule", "xclap_")) for a in args)

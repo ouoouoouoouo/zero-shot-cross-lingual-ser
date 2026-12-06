@@ -5,7 +5,7 @@ import pytest
 from xlser.protocol import LeakageError, build_plan
 from xlser.sampler import HierarchicalBatchSampler
 
-ZERO_SHOT = ["baseline1", "baseline2", "proposed", "proposed_no_spk", "proposed_no_supcon"]
+ZERO_SHOT = ["baseline1", "baseline2", "proposed", "proposed_no_spk", "proposed_no_supcon", "baseline2_hier", "xclap"]
 
 
 @pytest.mark.parametrize("system", ZERO_SHOT)
@@ -109,3 +109,12 @@ def test_analysis_system_is_isolated_and_outside_the_hash(protocol, manifests):
     assert protocol_sha256(q) == protocol["_sha256"]
     with pytest.raises(KeyError):
         build_plan(protocol, "EN-DE", "no_such_system", manifests)
+
+
+def test_xclap_is_an_analysis_system_with_the_proposed_batches(protocol, manifests):
+    p = build_plan(protocol, "EN-DE", "xclap", manifests)
+    q = build_plan(protocol, "EN-DE", "proposed", manifests)
+    assert p.analysis and p.loss == "xclap" and q.loss == "ce" and not (p.supcon or p.spkadv)
+    assert (p.train_langs, p.sampler, p.train, p.val) == (q.train_langs, q.sampler, q.train, q.val)
+    # the 90 DE-target Table 2 runs carry this hash: the analysis system must not change it
+    assert protocol["_sha256"].startswith("617c5af8")
