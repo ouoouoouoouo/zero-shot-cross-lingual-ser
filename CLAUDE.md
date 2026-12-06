@@ -458,6 +458,9 @@ speaker 分類器本身從頭照常學習。預設仍為 constant，`configs/tra
   3. Proposed 用 `runs_grl` 的（GRL 暖身，不崩潰的版本）。
   4. 報每個 task 的 mean ± std、同 seed 配對差、平均、幾個 task 較高。
   5. 誰高只代表這個設定下兩種方法的比較，不代表 Mi 的 loss 實作對或錯。xclap 的任何設定都不依目標結果調整。
+  6. GPU：比較對象 `runs_sens` / `runs_grl` 都在 4090。xclap 若在 Blackwell（GPU 4 / 5）上跑，同 seed 配對不成立：
+     不同型號 GPU 上同 seed 的結果不同，同設定的 B2 曾差 2–3 分。這種情況以各系統的平均 ± 標準差為主，配對差只供參考。
+     `system_table.py` 的 note 會列出每個資料夾的 GPU。
 
 ## GPU 使用（2026-12-01 更新）
 
@@ -466,3 +469,9 @@ speaker 分類器本身從頭照常學習。預設仍為 constant，`configs/tra
 - 目標 DE 的 90 個 run 是在 GPU 5 / 4（Blackwell）上跑的。確定性只保證同一型號 GPU 可重現；
   若之後重跑 DE（例如修正 FR 層數後），整列改在 0–3 上跑，讓同一張表的 run 都在同型號 GPU 上。
 - GPU 確定性已在 4090 上驗證過（同 seed 兩次 ce / grad norm 完全相同）。
+- **排隊（2026-12-06）**：卡被別人佔滿時，`launch.py` 可以等。
+  - `--wait-minutes M`：每張卡要先連續 M 分鐘閒置（使用 ≤ `--idle-gb`，預設 2 GB，即沒有別人的 job），才放第一個 job；
+    別人 job 之間的短暫空檔不算。各張卡各自開放。
+  - `--need-gb X`：之後每次在那張卡上開 job，都要有 X GB 空閒，同一張卡兩次開始至少隔 `--start-gap`（90 秒）。
+  - launcher 會自動設 `CUDA_DEVICE_ORDER=PCI_BUS_ID`（已設定就不動），GPU 編號與 nvidia-smi 一致。
+  - 等待中每 10 分鐘印一行狀態。例：`--gpus 4 4 5 5 5 --wait-minutes 10 --need-gb 12`。

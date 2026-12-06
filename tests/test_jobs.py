@@ -135,3 +135,58 @@ def test_xclap_jobs(protocol, tmp_path):
         fl = next(a for a in args if a.startswith("feature_layer="))
         assert yaml.safe_load(fl.split("=", 1)[1]) == layers      # the same layers as runs_sens / runs_grl
         assert not any(a.startswith(("grl_schedule", "xclap_")) for a in args)
+
+
+def test_launch_waits_for_free_memory(tmp_path):
+    """--wait-minutes: nothing starts while someone else is on the GPUs; a GPU opens only after it has been idle
+    for --wait-minutes, and jobs then run only there (with nvidia-smi's GPU numbering)."""
+    import os
+    import stat
+    import time
+    mem = tmp_path / "mem.txt"
+    mem.write_text("4, 46000, 2900\n5, 89000, 8400\n")                     # MiB used, free: both GPUs taken
+    fake = tmp_path / "bin" / "nvidia-smi"
+    fake.parent.mkdir()
+    fake.write_text(f"#!/bin/sh\ncat {mem}\n")
+    fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+    env = {k: v for k, v in os.environ.items() if k != "CUDA_DEVICE_ORDER"}
+    env["PATH"] = f"{fake.parent}{os.pathsep}{env['PATH']}"
+    cmds = [f'echo "$CUDA_VISIBLE_DEVICES $CUDA_DEVICE_ORDER" > {tmp_path}/job{i}.txt' for i in range(4)]
+    p = subprocess.Popen([sys.executable, str(ROOT / "scripts/launch.py"), "--gpus", "4", "5", "5",
+                          "--logdir", str(tmp_path / "logs"), "--wait-minutes", "0.02", "--need-gb", "10",
+                          "--start-gap", "0", "--poll", "0.1"],
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
+    p.stdin.write("\n".join(cmds))
+    p.stdin.close()
+    time.sleep(1.5)
+    assert not list(tmp_path.glob("job*.txt"))                            # still queued
+    mem.write_text("4, 46000, 2900\n5, 300, 97000\n")                      # GPU 5 frees up, GPU 4 stays busy
+    out = p.stdout.read()
+    p.wait(timeout=60)
+    assert p.returncode == 0 and "GPU 5 idle (0.3 GB used)" in out and "done: 4 ok, 0 failed" in out
+    assert {(tmp_path / f"job{i}.txt").read_text().strip() for i in range(4)} == {"5 PCI_BUS_ID"}
+
+
+def test_launch_need_gb_alone_waits_only_for_room(tmp_path):
+    """--need-gb without --wait-minutes: no idle wait, but no start while there is too little free memory."""
+    import os
+    import stat
+    import time
+    mem = tmp_path / "mem.txt"
+    mem.write_text("5, 89000, 8400\n")                                     # 8.2 GB free < 10
+    fake = tmp_path / "bin" / "nvidia-smi"
+    fake.parent.mkdir()
+    fake.write_text(f"#!/bin/sh\ncat {mem}\n")
+    fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+    env = {**os.environ, "PATH": f"{fake.parent}{os.pathsep}{os.environ['PATH']}"}
+    p = subprocess.Popen([sys.executable, str(ROOT / "scripts/launch.py"), "--gpus", "5", "--logdir", str(tmp_path / "logs"),
+                          "--need-gb", "10", "--start-gap", "0", "--poll", "0.1"],
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
+    p.stdin.write(f"touch {tmp_path}/ran")
+    p.stdin.close()
+    time.sleep(1.0)
+    assert not (tmp_path / "ran").exists()
+    mem.write_text("5, 60000, 37400\n")                                    # someone else still there, but room now
+    out = p.stdout.read()
+    p.wait(timeout=60)
+    assert p.returncode == 0 and (tmp_path / "ran").exists() and "done: 1 ok" in out
