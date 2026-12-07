@@ -9,7 +9,8 @@ Reads <dir>/<task>/<system>_seed<k>/run.json with the current protocol hash (dev
 "a+b" overlays b on a: b's (task, system) cells replace a's. stderr says, per directory, which
 systems it holds, in which hyper-parameters it differs from the first directory, and its GPUs.
 A difference A-B is paired by seed: the mean over the seeds both have of (A - B), and on how
-many of those seeds A is higher. The target test splits of DE / FR hold 38 / 42 utterances;
+many of those seeds A is higher. It is marked * when A and B ran on different GPU types: the same
+seed then gives different numerics, so the pairing is not exact and the means are what to compare. The target test splits of DE / FR hold 38 / 42 utterances;
 --on all scores the whole target corpus (never trained on in a zero-shot task), which is less noisy.
 """
 import argparse
@@ -27,6 +28,9 @@ from latex_table import SYSTEMS as TABLE2  # noqa: E402
 KEY = {"test": "target_test", "all": "target_all_supplementary"}
 
 
+GPU = {}  # (task, system) -> GPU names recorded in its run.json files (filled by read)
+
+
 def read(spec, on="test", metric="uar"):
     """{(task, system): {seed: value}} over the (possibly overlaid) directories."""
     sys.path.insert(0, str(ROOT))
@@ -34,12 +38,14 @@ def read(spec, on="test", metric="uar"):
     sha = load_protocol(ROOT / "configs/protocol.yaml")["_sha256"]
     cells, first_hps, dirs = {}, None, str(spec).split("+")
     for d in dirs:
-        vals, hps, gpus = defaultdict(dict), [], set()
+        vals, hps, gpus, cell_gpus = defaultdict(dict), [], set(), defaultdict(set)
         for f in sorted(Path(d).glob("*/*/run.json")):
             r = json.loads(f.read_text())
             if r["protocol_sha256"] != sha or r.get("dev") or KEY[on] not in r:
                 continue
             vals[(r["task"], r["system"])][r["hparams"]["seed"]] = r[KEY[on]][metric]
+            if r.get("device_name"):
+                cell_gpus[(r["task"], r["system"])].add(r["device_name"])
             hps.append({k: v for k, v in r["hparams"].items() if k != "seed"})
             gpus.add(r.get("device_name") or "GPU not recorded")
         if not vals:
@@ -53,6 +59,8 @@ def read(spec, on="test", metric="uar"):
                   + f"; ran on: {', '.join(sorted(gpus))}", file=sys.stderr)
         first_hps = hps if first_hps is None else first_hps
         cells.update(vals)
+        for c in vals:
+            GPU[c] = cell_gpus.get(c, set())
     return cells
 
 
@@ -113,7 +121,7 @@ def main(argv=None):
         print(f"\nSeed-paired differences A - B ({a.metric.upper()}, %): mean over seeds (seeds where A is higher)")
         print("| Task | " + " | ".join(f"{x} - {y}" for x, y in diffs) + " |")
         print("|---" * (len(diffs) + 1) + "|")
-        per = {d: [] for d in diffs}
+        per, starred = {d: [] for d in diffs}, False
         for task in TASKS:
             out = []
             for x, y in diffs:
@@ -122,7 +130,10 @@ def main(argv=None):
                     out.append("-")
                     continue
                 per[(x, y)].append(p[0])
-                out.append(f"{signed(p[0])} ({p[1]}/{p[2]})")
+                gx, gy = GPU.get((task, x), set()), GPU.get((task, y), set())
+                star = "*" if gx and gy and gx != gy else ""   # unrecorded GPU names count as unknown
+                starred |= bool(star)
+                out.append(f"{signed(p[0])} ({p[1]}/{p[2]}){star}")
             print(f"| {task.replace('-', '→')} | " + " | ".join(out) + " |")
         print("| Average (tasks higher) | " + " | ".join(
             f"{signed(np.mean(v))} ({sum(x > 0 for x in v)}/{len(v)})" if v else "-" for v in per.values()) + " |")
@@ -136,6 +147,9 @@ def main(argv=None):
                 else:
                     paper.append("-")
             print("| Paper | " + " | ".join(paper) + " |")
+        if starred:
+            print("* the two systems ran on different GPU types: the same seed gives different numerics there, so the "
+                  "pairing is not exact; compare the means above")
 
 
 if __name__ == "__main__":

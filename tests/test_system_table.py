@@ -25,7 +25,8 @@ def test_overlay_table_and_seed_paired_differences(tmp_path, protocol, capsys):
             write(sens, sha, task, "baseline2", seed, 70.0 + seed)
             write(sens, sha, task, "proposed", seed, 0.0)                       # replaced by grl
             write(grl, sha, task, "proposed", seed, 66.0 + seed, {"grl_schedule": "dann"})
-            write(xc, sha, task, "xclap", seed, 72.0 + (seed if seed != 4 else -10))  # higher on seeds 0-3
+            write(xc, sha, task, "xclap", seed, 72.0 + (seed if seed != 4 else -10),  # higher on seeds 0-3
+                  device="NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition")
     system_table.main([f"{sens}+{grl}+{xc}", "--systems", "baseline2", "proposed", "xclap",
                        "--diff", "xclap-proposed", "proposed-baseline2"])
     out, err = capsys.readouterr()
@@ -34,7 +35,8 @@ def test_overlay_table_and_seed_paired_differences(tmp_path, protocol, capsys):
     assert "| EN→DE | 72.0±1.6 (5) | 68.0±1.6 (5) | 71.2±5.3 (5) |" in out
     assert "| Paper (9 tasks) | 73.2 | 82.3 | - |" in out
     # xclap - proposed per seed: +6 +6 +6 +6 -8 -> +3.2, higher on 4 of 5; proposed - baseline2: -4 every seed
-    assert "| EN→DE | +3.2 (4/5) | -4.0 (0/5) |" in out
+    assert "| EN→DE | +3.2 (4/5)* | -4.0 (0/5) |" in out          # xclap on another GPU type: starred
+    assert "* the two systems ran on different GPU types" in out
     assert "| Average (tasks higher) | +3.2 (9/9) | -4.0 (0/9) |" in out
     assert "| Paper | - | +9.1 |" in out
     system_table.main([f"{sens}+{grl}+{xc}", "--systems", "xclap", "--on", "all"])
