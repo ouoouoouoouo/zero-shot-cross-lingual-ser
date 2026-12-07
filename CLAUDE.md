@@ -479,6 +479,11 @@ speaker 分類器本身從頭照常學習。預設仍為 constant，`configs/tra
     而是 Mi 方法的元件在我們的設定下沒有幫助。
   - 可能的差別：projection head、τ、只用跨語言配對。這些都是看了目標結果之後的假設，
     要驗證必須先定規則，而且只能用來源端 / dev 證據判斷。
+- **4090 重跑（2026-12-07 登記，看到 4090 結果之前）**：GPU 0–3 空出來了，xclap 45 runs 在 4090 上以同 seed、同設定重跑，
+  讓同 seed 配對成立。
+  - 先 `mv runs_xclap runs_xclap_blackwell`，4090 版本寫進 `runs_xclap`。上面「判讀」的指令不用改。
+  - **以 4090 版本為主要結果**，判讀規則 1–5 不變。不論哪一版數字較好，都以 4090 版本為準。
+  - Blackwell 版本留在 `runs_xclap_blackwell`，只用來看 GPU 型號造成多大的差異：比較兩版逐 task 的平均。
 
 ## GPU 使用（2026-12-01 更新）
 
