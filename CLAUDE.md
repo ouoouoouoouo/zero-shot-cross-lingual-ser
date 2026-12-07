@@ -484,6 +484,24 @@ speaker 分類器本身從頭照常學習。預設仍為 constant，`configs/tra
   - 先 `mv runs_xclap runs_xclap_blackwell`，4090 版本寫進 `runs_xclap`。上面「判讀」的指令不用改。
   - **以 4090 版本為主要結果**，判讀規則 1–5 不變。不論哪一版數字較好，都以 4090 版本為準。
   - Blackwell 版本留在 `runs_xclap_blackwell`，只用來看 GPU 型號造成多大的差異：比較兩版逐 task 的平均。
+- **4090 結果（2026-12-07，主要結果）**：崩潰計數沒有貼上來，待補。
+  每個 task 的平均 ≥ 65、標準差 ≤ 5.6，不可能有 seed 掉到 25；但規則看的是來源端，所以仍待補。
+
+  | | B2 | Proposed（GRL 暖身） | w/o SupCLR | w/o SpkAdv | xclap |
+  |---|---|---|---|---|---|
+  | test UAR | 75.8 | 71.1 | 73.2 | 70.9 | 75.7 |
+  | test F1 | 74.2 | 69.9 | 71.9 | 69.8 | 75.2 |
+  | 全語料 UAR | 75.5 | 73.2 | 75.2 | 73.2 | 75.6 |
+
+  同 seed 配對（同型號 GPU，配對成立）：
+  - **xclap − Proposed**：test UAR +4.6（8 / 9 個 task 較高）、F1 +5.3（8 / 9）、全語料 +2.4（7 / 9）。
+    唯一輸的是 EN→CN（test −2.2、0 / 5 seed；全語料 −2.1、0 / 5），它也是 Proposed 唯一贏 B2 的 task。
+  - **xclap − B2**：test UAR −0.1（5 / 9）、F1 +1.0（6 / 9）、全語料 +0.1（5 / 9）：打平，逐 task 有正有負。
+  - seed 間標準差（test UAR，9 個 task 平均）：xclap 3.1、B2 3.6、Proposed 4.9。
+  - GPU 型號：xclap 的 9 個 task 平均，Blackwell 75.8、4090 75.7；逐 task 差 −3.5 至 +2.9。
+    單一 task 3 分左右的差在 GPU 型號 / seed 變異範圍內，平均很穩。Blackwell 版的兩個結論在 4090 上都重現。
+  - **結論**：在論文的資料、切分、batch、backbone 下，xclap 與只用 CE 的 B2 打平，比復現的 Proposed 高。
+    差距來自 Proposed 低於 B2，不是 xclap 高於 B2。比的是復現的 Proposed（71.1），不是論文報告的 82.3。
 
 ## GPU 使用（2026-12-01 更新）
 
