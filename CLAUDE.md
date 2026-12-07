@@ -461,6 +461,24 @@ speaker 分類器本身從頭照常學習。預設仍為 constant，`configs/tra
   6. GPU：比較對象 `runs_sens` / `runs_grl` 都在 4090。xclap 若在 Blackwell（GPU 4 / 5）上跑，同 seed 配對不成立：
      不同型號 GPU 上同 seed 的結果不同，同設定的 B2 曾差 2–3 分。這種情況以各系統的平均 ± 標準差為主，配對差只供參考。
      `system_table.py` 的 note 會列出每個資料夾的 GPU。
+- **結果（2026-12-07，45 runs）**：xclap 跑在 GPU 4 / 5（Blackwell），比較對象在 4090，依規則 6 以平均為主。
+  崩潰 `!` 0 / 45、`L` 0 / 45。9 個 task 平均：
+
+  | | B2 | Proposed（GRL 暖身） | w/o SupCLR | w/o SpkAdv | xclap |
+  |---|---|---|---|---|---|
+  | test UAR | 75.8 | 71.1 | 73.2 | 70.9 | 75.8 |
+  | test F1 | 74.2 | 69.9 | 71.9 | 69.8 | 74.9 |
+  | 全語料 UAR | 75.5 | 73.2 | 75.2 | 73.2 | 75.8 |
+
+  - **xclap ≈ B2**：test UAR 平均 −0.0（6 / 9 個 task 較高），全語料 +0.3（5 / 9）。
+    test 上輸最多的 CN→FR、DE→FR（−6.3 / −6.2）在全語料只差 −2.8 / −0.2，多半是 42 句 test 的雜訊。
+  - **xclap > Proposed**：test UAR +4.7（9 / 9 個 task 的平均都較高），F1 +5.0，全語料 +2.6（8 / 9）。
+  - GPU 型號不同：逐 task ±2–3 分可能來自 GPU（同設定 B2 曾差 2–3 分），9 個 task 的平均受影響較小。
+  - 判讀：xclap 不含 CE，對比 loss 作用在投影頭、溫度可學、只用跨語言配對，表現與只有 CE 的 B2 一樣。
+    Proposed 把 SupCon 直接加在 CE 用的 h 上（τ 0.07）、再加 SpkAdv，才變差。公式已核對，所以不是 loss 算錯，
+    而是 Mi 方法的元件在我們的設定下沒有幫助。
+  - 可能的差別：projection head、τ、只用跨語言配對。這些都是看了目標結果之後的假設，
+    要驗證必須先定規則，而且只能用來源端 / dev 證據判斷。
 
 ## GPU 使用（2026-12-01 更新）
 
