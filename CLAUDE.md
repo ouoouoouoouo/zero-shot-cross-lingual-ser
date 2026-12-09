@@ -502,6 +502,12 @@ speaker 分類器本身從頭照常學習。預設仍為 constant，`configs/tra
     單一 task 3 分左右的差在 GPU 型號 / seed 變異範圍內，平均很穩。Blackwell 版的兩個結論在 4090 上都重現。
   - **結論**：在論文的資料、切分、batch、backbone 下，xclap 與只用 CE 的 B2 打平，比復現的 Proposed 高。
     差距來自 Proposed 低於 B2，不是 xclap 高於 B2。比的是復現的 Proposed（71.1），不是論文報告的 82.3。
+- **待辦（2026-12-09，使用者決定延後）**：碩論完整模型在論文資料上的比較。
+  - 完整模型是 WavLM-Large 全微調、所有層加權和、每步 128 句、lr 2e-5 / 1e-3。
+  - 做法：在本 repo 加一個 WavLM-Large backbone，資料、切分、評估都沿用。為了公平，B2、Proposed 也要用同一個 backbone 重跑，約 135 runs。
+  - 一個 run 峰值約 27 GB，4090 可能放不下。
+
+  先做 τ 分析。
 
 ### 逐項排除「Proposed < B2」的原因（2026-12-09 起）
 
