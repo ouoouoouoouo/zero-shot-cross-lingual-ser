@@ -190,3 +190,31 @@ def test_launch_need_gb_alone_waits_only_for_room(tmp_path):
     out = p.stdout.read()
     p.wait(timeout=60)
     assert p.returncode == 0 and (tmp_path / "ran").exists() and "done: 1 ok" in out
+
+
+def test_tau_jobs(protocol, tmp_path, monkeypatch):
+    import shlex
+    import pytest
+    layers = {"EN": 5, "CN": 8, "DE": 8, "FR": 4}
+    sel = tmp_path / "sel.json"
+    sel.write_text(json.dumps({"feature_layer": layers}))
+    js = jobs.tau_sweep_jobs(protocol, False, selection=sel)
+    assert len(js) == len(jobs.TAUS) * len(protocol["tasks"]) * len(jobs.SEEDS) == 135
+    for j in js:
+        args = shlex.split(j)
+        tau = next(a for a in args if a.startswith("temperature=")).split("=")[1]
+        assert args[args.index("--system") + 1] == "proposed_no_spk"
+        assert args[args.index("--out") + 1] == f"runs_tau{tau}" and float(tau) in jobs.TAUS
+        fl = next(a for a in args if a.startswith("feature_layer="))
+        assert yaml.safe_load(fl.split("=", 1)[1]) == layers and "grl_schedule=dann" not in args
+    tau_sel = tmp_path / "tau.json"
+    tau_sel.write_text(json.dumps({"tau": 0.2}))
+    js = jobs.tau_proposed_jobs(protocol, False, selection=sel, tau_selection=tau_sel)
+    assert len(js) == len(protocol["tasks"]) * len(jobs.SEEDS)
+    args = shlex.split(js[0])
+    assert args[args.index("--system") + 1] == "proposed" and args[args.index("--out") + 1] == "runs_tau_proposed"
+    assert "temperature=0.2" in args and "grl_schedule=dann" in args
+    tau_sel.write_text(json.dumps({"tau": 0.07}))
+    assert jobs.tau_proposed_jobs(protocol, False, selection=sel, tau_selection=tau_sel) == []
+    with pytest.raises(SystemExit):
+        jobs.tau_proposed_jobs(protocol, False, selection=sel, tau_selection=tmp_path / "none.json")

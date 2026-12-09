@@ -21,6 +21,11 @@ Kinds (jobs are printed in the order given; within a kind, seeds are the outer l
   xclap           method comparison: the thesis repository's cross-lingual contrastive
                   method (analysis system xclap) with the sensitivity layers and the
                   proposed method's batches, 9 tasks x seeds 0-4                    -> runs_xclap/
+  tau-sweep       post-hoc tau analysis, step 1: proposed_no_spk (CE + SupCon only) at the
+                  SupCon temperatures TAUS, the sensitivity layers, 9 tasks x seeds 0-4
+                  (tau 0.07 is runs_sens)                                           -> runs_tau<tau>/
+  tau-proposed    step 2: proposed with the gradient-reversal warm-up at the tau chosen by
+                  scripts/select_tau.py (runs_tau_selection.json); nothing if 0.07  -> runs_tau_proposed/
 
 Fine-tuned layer selection (fixed 2026-12-01, before any FR- or CN-target result was seen):
   candidates LAYERS below; for backbone X and layer L, upper_bound on X-UR and X-EN with
@@ -39,6 +44,7 @@ import yaml
 
 SYSTEMS = ["baseline1", "baseline2", "proposed", "proposed_no_spk", "proposed_no_supcon", "upper_bound"]
 SEEDS = [0, 1, 2, 3, 4]
+TAUS = [0.1, 0.2, 0.5]          # SupCon temperatures of the tau analysis; 0.07 (train.yaml) is runs_sens
 LAYERS = [1, 2, 3, 4, 5, 6, 8, 10, 12]
 DEV_SEEDS = [0, 1]
 BACKBONES = ["EN", "CN", "DE", "FR"]
@@ -130,9 +136,32 @@ def xclap_jobs(protocol, wandb, selection="runs_dev_layer/selection_finetuned.js
             for seed in SEEDS for t in protocol["tasks"]]
 
 
+def tau_sweep_jobs(protocol, wandb, selection="runs_dev_layer/selection_finetuned.json"):
+    """Only the temperature differs from the runs_sens proposed_no_spk runs (seeds outer, so a
+    partial batch covers every tau)."""
+    layers = layer_mapping(selected_layers(selection))
+    return [cmd(t, "proposed_no_spk", seed, f"runs_tau{tau:g}", "zero-shot-xling-ser-tau",
+                extra=f" 'feature_layer={layers}' temperature={tau:g}", wandb=wandb)
+            for seed in SEEDS for tau in TAUS for t in protocol["tasks"]]
+
+
+def tau_proposed_jobs(protocol, wandb, selection="runs_dev_layer/selection_finetuned.json",
+                      tau_selection="runs_tau_selection.json"):
+    if not Path(tau_selection).exists():
+        sys.exit(f"{tau_selection} missing: run scripts/select_tau.py first")
+    tau = json.loads(Path(tau_selection).read_text())["tau"]
+    if tau == 0.07:
+        print("# the selected tau is 0.07 (configs/train.yaml): runs_grl already has it, nothing to run",
+              file=sys.stderr)
+        return []
+    extra = f" 'feature_layer={layer_mapping(selected_layers(selection))}' temperature={tau:g} grl_schedule=dann"
+    return [cmd(t, "proposed", seed, "runs_tau_proposed", "zero-shot-xling-ser-tau", extra=extra, wandb=wandb)
+            for seed in SEEDS for t in protocol["tasks"]]
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("spec", nargs="+", help="target T | sampler-diag T | layer-dev | sensitivity | grl-warmup | xclap")
+    ap.add_argument("spec", nargs="+", help="target T | sampler-diag T | layer-dev | sensitivity | grl-warmup | xclap | tau-sweep | tau-proposed")
     ap.add_argument("--no-wandb", action="store_true")
     ap.add_argument("--missing", action="store_true", help="only jobs whose run.json does not exist yet")
     ap.add_argument("--task", nargs="+", help="only these tasks, e.g. --task DE-CN")
@@ -157,6 +186,10 @@ def main(argv=None):
             jobs += grl_warmup_jobs(protocol, wandb)
         elif kind == "xclap":
             jobs += xclap_jobs(protocol, wandb)
+        elif kind == "tau-sweep":
+            jobs += tau_sweep_jobs(protocol, wandb)
+        elif kind == "tau-proposed":
+            jobs += tau_proposed_jobs(protocol, wandb)
         else:
             sys.exit(f"unknown job kind {kind}")
     if a.task:

@@ -41,3 +41,18 @@ def test_overlay_table_and_seed_paired_differences(tmp_path, protocol, capsys):
     assert "| Paper | - | +9.1 |" in out
     system_table.main([f"{sens}+{grl}+{xc}", "--systems", "xclap", "--on", "all"])
     assert "whole target corpus" in capsys.readouterr().out
+
+
+def test_val_view_needs_no_target(tmp_path, protocol, capsys):
+    import json as _json
+    sens = tmp_path / "sens"
+    for task in lt.TASKS:
+        for seed in range(2):
+            write(sens, protocol["_sha256"], task, "baseline2", seed, 70.0)
+            run = sens / task / f"baseline2_seed{seed}" / "run.json"
+            r = _json.loads(run.read_text())
+            r["best_val_mean_uar"] = 80.0 + seed
+            run.write_text(_json.dumps(r))
+    system_table.main([str(sens), "--systems", "baseline2", "--on", "val"])
+    out = capsys.readouterr().out
+    assert "training languages' val splits" in out and "| EN→DE | 80.5±0.7 (2) |" in out and "Paper" not in out

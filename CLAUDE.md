@@ -503,6 +503,51 @@ speaker 分類器本身從頭照常學習。預設仍為 constant，`configs/tra
   - **結論**：在論文的資料、切分、batch、backbone 下，xclap 與只用 CE 的 B2 打平，比復現的 Proposed 高。
     差距來自 Proposed 低於 B2，不是 xclap 高於 B2。比的是復現的 Proposed（71.1），不是論文報告的 82.3。
 
+### 逐項排除「Proposed < B2」的原因（2026-12-09 起）
+
+**已排除**：
+- loss 公式：逐項參考版本，加碩論 repo 的獨立實作。
+- GRL 梯度。
+- λ 用的語言標籤。
+- 資料與標籤：稽核。
+- hierarchical sampler：sampler 診斷。
+- 截斷層：敏感度分析。
+- GRL 從第 1 步全強度：暖身。
+- GPU 型號 / seed。
+
+論文有給、照做的設定（α、β、λ、sampler、backbone、PEFT 種類、線性分類器、SupCon 用 h）不列為候選。
+
+**待查，依序一次一項**（都是論文沒寫、我們自己定的）：
+1. SupCon 溫度 τ（0.07）。
+2. GRL 強度（暖身到 1.0）。
+3. speaker 分類器 hidden / dropout（256 / 0.1）。
+4. lr / 步數（3e-4 / 3000，在 dev 上用只有 CE 的 upper_bound 選的）。
+
+每一項都在跑之前寫好規則，只用訓練語言端或 dev 證據選值。目標語言結果並列報告，主表與 `configs/train.yaml` 不動。
+
+### τ 分析（2026-12-09 登記，看到任何 τ 結果之前）
+
+1. **掃 τ**：
+   - 系統：`proposed_no_spk`（CE + SupCon，hierarchical sampler，沒有 SpkAdv），只有 τ 一個變因。
+   - τ ∈ {0.1, 0.2, 0.5}；τ 0.07 直接用 `runs_sens` 的。其餘設定與 `runs_sens` 完全相同（`select_tau.py` 會檢查）。
+   - 9 task × 5 seeds × 3 = 135 runs，GPU 0–3（4090）。
+   - 指令：`python scripts/jobs.py tau-sweep | python scripts/launch.py --gpus 0 1 2 3 --need-gb 12 --logdir logs/tau`
+     → `runs_tau0.1/`、`runs_tau0.2/`、`runs_tau0.5/`。
+2. **選 τ**：`python scripts/select_tau.py`。
+   - 選 45 個 run 的訓練語言 val UAR（`best_val_mean_uar`，就是選 checkpoint 的分數）平均最高的 τ，9 個 task 共用同一個 τ。
+   - 平手取較小的 τ。資料不齊時不寫檔。
+   - 目標語言數字（test、整個語料，旁邊列 B2）照印，但不參與選擇。
+   - 結果寫進 `runs_tau_selection.json`。
+3. **選中的 τ 不是 0.07 時**：完整的 `proposed`（GRL 暖身）改用該 τ 重跑，45 runs →
+   `runs_tau_proposed/`（`python scripts/jobs.py tau-proposed | python scripts/launch.py --gpus 0 1 2 3 --need-gb 12 --logdir logs/tau_p`）。
+   選中 0.07 就不用跑，τ 直接算排除。
+4. **判讀（現在就固定）**：
+   - 比法：`system_table.py runs_sens+runs_tau<τ> --systems baseline2 proposed_no_spk --diff proposed_no_spk-baseline2`，
+     test、`--on all`、`--on val` 都看，全在 4090，同 seed 配對成立。
+   - **τ 算是原因**：選中的 τ 下，w/o SpkAdv − B2 的 9 個 task 平均在 test UAR 和整個目標語料上都 ≥ 0，也就是 SupCon 不再拖累。
+     這時再報告第 3 步的 P − B2，與 τ 0.07（`runs_sens+runs_grl`）並列。
+   - **否則 τ 算排除**，下一項查 GRL 強度。
+
 ## GPU 使用（2026-12-01 更新）
 
 - **之後使用 GPU 0、1、2、3（4 × RTX 4090 24GB）**：`--gpus 0 1 2 3` / `bash scripts/run_target.sh FR 0 1 2 3`。

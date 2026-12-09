@@ -3,6 +3,7 @@
     python scripts/system_table.py runs_sens+runs_grl+runs_xclap \\
         --systems baseline2 proposed proposed_no_supcon xclap --diff xclap-proposed xclap-baseline2
     ... --on all        # the whole target corpus (supplementary) instead of the target test split
+    ... --on val        # the training-language val UAR that picked each checkpoint (no target data)
     ... --metric f1
 
 Reads <dir>/<task>/<system>_seed<k>/run.json with the current protocol hash (dev runs left out).
@@ -25,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from latex_table import PAPER, PAPER_AVG, ROOT, TASKS, differing, r1  # noqa: E402
 from latex_table import SYSTEMS as TABLE2  # noqa: E402
 
-KEY = {"test": "target_test", "all": "target_all_supplementary"}
+KEY = {"test": "target_test", "all": "target_all_supplementary", "val": "best_val_mean_uar"}
 
 
 GPU = {}  # (task, system) -> GPU names recorded in its run.json files (filled by read)
@@ -43,7 +44,7 @@ def read(spec, on="test", metric="uar"):
             r = json.loads(f.read_text())
             if r["protocol_sha256"] != sha or r.get("dev") or KEY[on] not in r:
                 continue
-            vals[(r["task"], r["system"])][r["hparams"]["seed"]] = r[KEY[on]][metric]
+            vals[(r["task"], r["system"])][r["hparams"]["seed"]] = r[KEY[on]] if on == "val" else r[KEY[on]][metric]
             if r.get("device_name"):
                 cell_gpus[(r["task"], r["system"])].add(r["device_name"])
             hps.append({k: v for k, v in r["hparams"].items() if k != "seed"})
@@ -90,7 +91,7 @@ def main(argv=None):
     ap.add_argument("runs", help='runs directory, or several joined by "+" (later ones replace cells)')
     ap.add_argument("--systems", nargs="+", required=True)
     ap.add_argument("--diff", nargs="*", default=[], metavar="A-B", help="seed-paired differences, e.g. xclap-proposed")
-    ap.add_argument("--on", choices=["test", "all"], default="test")
+    ap.add_argument("--on", choices=["test", "all", "val"], default="test")
     ap.add_argument("--metric", choices=["uar", "f1"], default="uar")
     a = ap.parse_args(argv)
     cells = read(a.runs, a.on, a.metric)
@@ -100,8 +101,10 @@ def main(argv=None):
             if s not in a.systems:
                 sys.exit(f"--diff {x}-{y}: {s} is not among --systems")
 
-    where = "the target test split" if a.on == "test" else "the whole target corpus (supplementary)"
-    print(f"{a.metric.upper()} (%) on {where}: mean ± std over seeds (n seeds)")
+    where = {"test": "the target test split", "all": "the whole target corpus (supplementary)",
+             "val": "the training languages' val splits (best checkpoint; no target data)"}[a.on]
+    name = "UAR" if a.on == "val" else a.metric.upper()
+    print(f"{name} (%) on {where}: mean ± std over seeds (n seeds)")
     print("| Task | " + " | ".join(a.systems) + " |")
     print("|---" * (len(a.systems) + 1) + "|")
     for task in TASKS:
@@ -118,7 +121,7 @@ def main(argv=None):
                                                 for s in a.systems) + " |")
 
     if diffs:
-        print(f"\nSeed-paired differences A - B ({a.metric.upper()}, %): mean over seeds (seeds where A is higher)")
+        print(f"\nSeed-paired differences A - B ({name}, %): mean over seeds (seeds where A is higher)")
         print("| Task | " + " | ".join(f"{x} - {y}" for x, y in diffs) + " |")
         print("|---" * (len(diffs) + 1) + "|")
         per, starred = {d: [] for d in diffs}, False
