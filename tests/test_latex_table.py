@@ -106,3 +106,27 @@ def test_overlay_replaces_cells_and_says_how_they_differ(runs, protocol, capsys)
     assert f"note: {over} replaces 1 cells of {runs} (proposed); the replaced cells differ in: grl_schedule" in err
     assert f"note: {runs} ran on: GPU not recorded" in err and f"note: {over} ran on: RTX 4090" in err
     assert "WARNING" not in err
+
+
+def test_extra_column_for_an_analysis_system(runs, protocol):
+    for task in lt.TASKS:
+        for seed in (0, 1):
+            write_run(runs, protocol["_sha256"], task, "xclap", seed, 99.0, 98.0, analysis=True)
+    assert "xclap" not in lt.from_runs(runs)["EN-DE"]                      # Table 2 alone: left out
+    stats = lt.from_runs(runs, lt.SYSTEMS + ["xclap"])
+    assert stats["EN-DE"]["xclap"]["uar"][0] == 99.0
+    doc = lt.document(stats, "test setting", "runs", ["xclap"])
+    assert r"\begin{tabular}{ll ccccccc}" in doc and r"\textbf{xclap (ours)}" in doc
+    assert r"\multirow{2}{*}{EN$\to$DE} & Repro. & 50.5\pmstd{0.7}" in doc
+    assert r"& 99.0\pmstd{0.0} \\" in doc and r"\textbf{99.0}" not in doc  # no paper number: never bold
+    assert r" & Paper & 52.2 & 88.2 & 94.6 & 92.7 & 90.9 & 97.2 & -- \\" in doc
+    assert "xclap (ours): the thesis method" in doc
+
+
+def test_summary_with_exact_averages():
+    stats = {t: {s: {"uar": [60.0, 1.0, 5], "f1": [59.94, 1.0, 5]} for s in lt.SYSTEMS} for t in lt.TASKS}
+    stats["_avg"] = {"proposed": {"f1": 59.96}}                  # the rounded means would give 59.9
+    doc = lt.document(stats, "", "summary")
+    f1 = doc[doc.index(r"\label{tab:f1}"):]
+    # Baseline 1 59.9 is above the paper's 58.2, so bold; Proposed takes the exact 59.96 -> 60.0
+    assert r"\multirow{2}{*}{Avg.} & Repro. & \textbf{59.9} & 59.9 & 60.0 & 59.9" in f1

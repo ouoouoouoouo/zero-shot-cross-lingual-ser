@@ -502,6 +502,14 @@ speaker 分類器本身從頭照常學習。預設仍為 constant，`configs/tra
     單一 task 3 分左右的差在 GPU 型號 / seed 變異範圍內，平均很穩。Blackwell 版的兩個結論在 4090 上都重現。
   - **結論**：在論文的資料、切分、batch、backbone 下，xclap 與只用 CE 的 B2 打平，比復現的 Proposed 高。
     差距來自 Proposed 低於 B2，不是 xclap 高於 B2。比的是復現的 Proposed（71.1），不是論文報告的 82.3。
+- **簡報用 LaTeX 表（2026-12-10）**：`reports/table_xclap.tex` / `.pdf`。
+  - 格式同 `known_results.tex`，多一欄 xclap (ours)，Paper 列該欄為「–」，粗體規則不變（xclap 沒有論文數字，不加粗）。
+  - 數字是敏感度設定：B1 / B2 / w/o SpkAdv / UB 來自 `runs_sens`，P / w/o SupCLR 來自 `runs_grl`，xclap 來自 `runs_xclap`（4090），註腳寫明設定。
+  - 主結果表（凍結層數、GRL 固定 1）跟 xclap 不是同一設定，不能直接加一欄。
+  - 本機版由 `reports/table_xclap_summary.json`（伺服器印出的值，Avg. 用 run.json 算的平均）產生。
+  - 在伺服器上可從 run.json 重產（數字應相同，只有來源註解不同）：
+    `python scripts/latex_table.py runs_sens+runs_grl+runs_xclap --extra xclap --setting "fine-tuned layers, GRL warm-up; post hoc" --note '...' > reports/table_xclap.tex`。
+    `--note` 的內容見 .tex 註腳第一行。
 - **待辦（2026-12-09，使用者決定延後）**：碩論完整模型在論文資料上的比較。
   - 完整模型是 WavLM-Large 全微調、所有層加權和、每步 128 句、lr 2e-5 / 1e-3。
   - 做法：在本 repo 加一個 WavLM-Large backbone，資料、切分、評估都沿用。為了公平，B2、Proposed 也要用同一個 backbone 重跑，約 135 runs。

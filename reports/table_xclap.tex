@@ -1,0 +1,113 @@
+\documentclass{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage{booktabs}
+\usepackage{multirow}
+
+% 小字的標準差
+\newcommand{\pmstd}[1]{{\scriptsize$\pm$#1}}
+
+\begin{document}
+
+% ================================================================
+% Zero-shot cross-lingual SER (Mi, Ma & Toda, arXiv:2606.06200)
+% Table 2：復現 vs 論文，9 個 task × 7 個系統（UAR、Macro-F1 各一張），fine-tuned layers, GRL warm-up; post hoc
+% 復現為 5 seeds 平均；由 scripts/latex_table.py 產生，來源：reports/table_xclap_summary.json（伺服器印出的彙總值；Avg. 為 run.json 算出的平均）
+% ================================================================
+\begin{table}[t]
+\centering
+\caption{UAR on the target-language test sets: reproduction (fine-tuned layers, GRL warm-up; post hoc) vs.\ paper (\%).}
+\label{tab:uar}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{ll ccccccc}
+\toprule
+\textbf{Task} & & \textbf{Baseline 1} & \textbf{Baseline 2} & \textbf{Proposed} & \textbf{w/o $L_{\mathrm{SpkAdv}}$} & \textbf{w/o $L_{\mathrm{SupCLR}}$} & \textbf{Upper Bound} & \textbf{xclap (ours)} \\
+\midrule
+\multirow{2}{*}{EN$\to$DE} & Repro. & \textbf{68.1}\pmstd{7.7} & 86.7\pmstd{4.0} & 80.0\pmstd{4.6} & 81.4\pmstd{5.6} & 90.2\pmstd{2.6} & 96.4\pmstd{2.6} & 88.1\pmstd{4.2} \\
+ & Paper & 52.2 & 88.2 & 94.6 & 92.7 & 90.9 & 97.2 & -- \\
+\addlinespace[2pt]
+\multirow{2}{*}{CN$\to$DE} & Repro. & \textbf{87.9}\pmstd{5.1} & \textbf{92.7}\pmstd{4.2} & 91.5\pmstd{3.1} & 90.3\pmstd{4.6} & \textbf{94.8}\pmstd{4.7} & \textbf{98.6}\pmstd{2.3} & 95.3\pmstd{3.1} \\
+ & Paper & 85.4 & 88.5 & 94.4 & 91.7 & 88.9 & 97.2 & -- \\
+\addlinespace[2pt]
+\multirow{2}{*}{FR$\to$DE} & Repro. & 59.7\pmstd{3.4} & \textbf{81.4}\pmstd{7.2} & 73.6\pmstd{6.4} & 70.8\pmstd{5.9} & 77.1\pmstd{6.6} & 86.5\pmstd{2.6} & 81.2\pmstd{3.9} \\
+ & Paper & 73.9 & 81.0 & 88.9 & 86.3 & 83.5 & 95.4 & -- \\
+\midrule
+\multirow{2}{*}{EN$\to$FR} & Repro. & 36.7\pmstd{6.0} & 65.8\pmstd{4.8} & 61.3\pmstd{8.4} & 65.0\pmstd{4.5} & 56.3\pmstd{7.1} & \textbf{93.3}\pmstd{3.4} & 67.5\pmstd{5.6} \\
+ & Paper & 45.8 & 70.8 & 77.1 & 75.0 & 72.9 & 87.5 & -- \\
+\addlinespace[2pt]
+\multirow{2}{*}{CN$\to$FR} & Repro. & 64.2\pmstd{9.1} & 71.7\pmstd{1.9} & 64.2\pmstd{8.0} & 61.7\pmstd{4.8} & 63.3\pmstd{4.3} & \textbf{90.0}\pmstd{5.0} & 68.3\pmstd{2.7} \\
+ & Paper & 72.9 & 79.2 & 85.4 & 83.3 & 79.2 & 89.6 & -- \\
+\addlinespace[2pt]
+\multirow{2}{*}{DE$\to$FR} & Repro. & \textbf{54.6}\pmstd{2.7} & \textbf{72.5}\pmstd{3.1} & 62.1\pmstd{7.3} & 65.0\pmstd{1.7} & 65.4\pmstd{4.1} & \textbf{85.8}\pmstd{5.0} & 67.5\pmstd{2.4} \\
+ & Paper & 47.9 & 68.8 & 75.0 & 72.9 & 70.8 & 81.3 & -- \\
+\midrule
+\multirow{2}{*}{EN$\to$CN} & Repro. & 40.7\pmstd{3.2} & \textbf{75.7}\pmstd{1.8} & 76.5\pmstd{1.8} & 74.2\pmstd{1.6} & \textbf{73.9}\pmstd{2.2} & \textbf{99.2}\pmstd{0.2} & 74.2\pmstd{1.6} \\
+ & Paper & 58.4 & 71.1 & 78.1 & 76.2 & 73.2 & 97.1 & -- \\
+\addlinespace[2pt]
+\multirow{2}{*}{DE$\to$CN} & Repro. & \textbf{56.1}\pmstd{4.0} & \textbf{72.7}\pmstd{3.0} & 68.2\pmstd{3.0} & 65.6\pmstd{3.2} & \textbf{72.9}\pmstd{3.5} & \textbf{98.1}\pmstd{0.4} & 73.4\pmstd{2.0} \\
+ & Paper & 48.8 & 53.6 & 73.9 & 71.7 & 64.9 & 91.8 & -- \\
+\addlinespace[2pt]
+\multirow{2}{*}{FR$\to$CN} & Repro. & \textbf{61.4}\pmstd{4.7} & \textbf{62.6}\pmstd{2.2} & 62.5\pmstd{1.8} & 64.1\pmstd{2.3} & 64.6\pmstd{3.9} & \textbf{98.2}\pmstd{0.5} & 65.8\pmstd{2.8} \\
+ & Paper & 50.1 & 57.6 & 72.9 & 71.2 & 67.4 & 90.2 & -- \\
+\midrule
+\multirow{2}{*}{Avg.} & Repro. & 58.8 & \textbf{75.8} & 71.1 & 70.9 & 73.2 & \textbf{94.0} & 75.7 \\
+ & Paper & 59.5 & 73.2 & 82.3 & 80.1 & 76.9 & 91.9 & -- \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+{\footnotesize Post hoc setting: encoder layers EN 5 / CN 8 / DE 8 / FR 4 chosen on dev data after fine-tuning; the GRL coefficient of Proposed and w/o $L_{\mathrm{SupCLR}}$ rises from 0 (DANN schedule); all runs on RTX 4090.\\
+xclap (ours): the thesis method (KL contrastive loss over cross-language pairs on a projection head, nearest class centroid, no CE), with the data, splits, batches and backbone of Proposed.\\
+Repro.: mean$\pm$std over 5 seeds; test sets: EMO-DB (DE) 38, CaFE (FR) 42, ESD (CN) 1{,}400 utterances.\\
+Bold: reproduction higher than the paper; Upper Bound is trained on the target language (not zero-shot).\\
+MELD: 2 corrupt/missing files of the official release excluded (train 8{,}244, dev 896 utterances).\\
+\#Speakers of the multilingual training sets differ from the paper (e.g.\ 298 vs.\ 288 for $\ast\!\to$DE; cause unknown).}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Macro-F1 on the target-language test sets: reproduction (fine-tuned layers, GRL warm-up; post hoc) vs.\ paper (\%).}
+\label{tab:f1}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{ll ccccccc}
+\toprule
+\textbf{Task} & & \textbf{Baseline 1} & \textbf{Baseline 2} & \textbf{Proposed} & \textbf{w/o $L_{\mathrm{SpkAdv}}$} & \textbf{w/o $L_{\mathrm{SupCLR}}$} & \textbf{Upper Bound} & \textbf{xclap (ours)} \\
+\midrule
+\multirow{2}{*}{EN$\to$DE} & Repro. & \textbf{65.9}\pmstd{8.3} & 84.8\pmstd{4.3} & 78.9\pmstd{5.3} & 80.2\pmstd{5.9} & 89.1\pmstd{2.4} & 96.7\pmstd{2.3} & 87.5\pmstd{4.7} \\
+ & Paper & 43.1 & 88.7 & 94.4 & 93.0 & 91.8 & 97.7 & -- \\
+\addlinespace[2pt]
+\multirow{2}{*}{CN$\to$DE} & Repro. & 86.5\pmstd{5.9} & \textbf{91.8}\pmstd{5.0} & 90.3\pmstd{4.0} & 89.5\pmstd{4.6} & \textbf{94.4}\pmstd{5.2} & \textbf{98.4}\pmstd{2.5} & 95.0\pmstd{3.6} \\
+ & Paper & 86.7 & 89.3 & 95.2 & 92.6 & 89.7 & 97.1 & -- \\
+\addlinespace[2pt]
+\multirow{2}{*}{FR$\to$DE} & Repro. & 56.0\pmstd{6.0} & 79.5\pmstd{10.0} & 72.5\pmstd{5.5} & 70.0\pmstd{6.2} & 76.0\pmstd{7.3} & 86.9\pmstd{2.7} & 81.5\pmstd{3.8} \\
+ & Paper & 75.2 & 80.3 & 89.7 & 86.3 & 83.7 & 95.4 & -- \\
+\midrule
+\multirow{2}{*}{EN$\to$FR} & Repro. & 33.0\pmstd{4.2} & 62.3\pmstd{3.6} & 59.4\pmstd{7.5} & 62.3\pmstd{4.1} & 53.5\pmstd{8.2} & \textbf{92.0}\pmstd{4.0} & 66.7\pmstd{6.7} \\
+ & Paper & 39.8 & 68.0 & 75.4 & 74.4 & 70.6 & 84.4 & -- \\
+\addlinespace[2pt]
+\multirow{2}{*}{CN$\to$FR} & Repro. & 61.3\pmstd{11.5} & 70.4\pmstd{1.9} & 61.8\pmstd{9.1} & 59.6\pmstd{5.2} & 61.7\pmstd{4.7} & 89.2\pmstd{6.0} & 66.9\pmstd{1.7} \\
+ & Paper & 75.7 & 77.2 & 86.9 & 85.1 & 80.4 & 91.1 & -- \\
+\addlinespace[2pt]
+\multirow{2}{*}{DE$\to$FR} & Repro. & \textbf{49.3}\pmstd{3.4} & \textbf{69.3}\pmstd{4.1} & 59.9\pmstd{7.1} & 63.6\pmstd{1.9} & 62.3\pmstd{5.9} & \textbf{85.1}\pmstd{4.5} & 66.0\pmstd{1.7} \\
+ & Paper & 48.0 & 68.8 & 72.8 & 71.6 & 70.5 & 78.0 & -- \\
+\midrule
+\multirow{2}{*}{EN$\to$CN} & Repro. & 36.7\pmstd{4.1} & \textbf{75.1}\pmstd{2.3} & 76.2\pmstd{1.9} & 74.1\pmstd{1.6} & \textbf{73.5}\pmstd{2.2} & \textbf{99.2}\pmstd{0.2} & 73.8\pmstd{1.5} \\
+ & Paper & 56.2 & 70.9 & 77.9 & 75.2 & 72.5 & 97.1 & -- \\
+\addlinespace[2pt]
+\multirow{2}{*}{DE$\to$CN} & Repro. & \textbf{53.8}\pmstd{4.9} & \textbf{72.4}\pmstd{2.7} & 67.0\pmstd{4.5} & 64.7\pmstd{2.9} & \textbf{72.5}\pmstd{3.6} & \textbf{98.1}\pmstd{0.5} & 73.6\pmstd{2.2} \\
+ & Paper & 50.1 & 53.1 & 73.5 & 72.0 & 64.2 & 91.7 & -- \\
+\addlinespace[2pt]
+\multirow{2}{*}{FR$\to$CN} & Repro. & \textbf{60.9}\pmstd{4.8} & \textbf{62.0}\pmstd{2.8} & 62.6\pmstd{1.8} & 64.3\pmstd{2.2} & 64.1\pmstd{4.8} & \textbf{98.2}\pmstd{0.5} & 65.6\pmstd{3.2} \\
+ & Paper & 49.4 & 57.0 & 71.9 & 71.1 & 66.9 & 90.2 & -- \\
+\midrule
+\multirow{2}{*}{Avg.} & Repro. & 55.9 & \textbf{74.2} & 69.9 & 69.8 & 71.9 & \textbf{93.8} & 75.2 \\
+ & Paper & 58.2 & 72.6 & 82.0 & 80.1 & 76.7 & 91.4 & -- \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+{\footnotesize Same runs and notes as Table~\ref{tab:uar}.}
+\end{table}
+
+\end{document}

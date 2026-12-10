@@ -4,6 +4,8 @@
     python scripts/latex_table.py runs_sens --setting "fine-tuned layer selection, post hoc" > reports/table_sens.tex
     python scripts/latex_table.py runs_sens+runs_grl \
         --setting "fine-tuned layer selection and GRL warm-up, post hoc" > reports/table_grl.tex
+    python scripts/latex_table.py runs_sens+runs_grl+runs_xclap --extra xclap \
+        --setting "fine-tuned layers, GRL warm-up; post hoc" > reports/table_xclap.tex
 
 Reads <runs>/<task>/<system>_seed*/run.json (same protocol hash as configs/protocol.yaml,
 Table 2 systems only; like collect_results.py it warns when the runs were trained with
@@ -44,6 +46,10 @@ PAPER = {
     "FR-CN": [(50.07, 49.38), (57.64, 56.98), (72.93, 71.87), (71.21, 71.09), (67.36, 66.89), (90.21, 90.21)],
 }
 PAPER_AVG = [(59.49, 58.24), (73.21, 72.58), (82.26, 81.96), (80.11, 80.14), (76.86, 76.70), (91.92, 91.41)]
+# analysis systems that --extra can add as columns after the six of Table 2 (no paper numbers)
+EXTRA_HEADER = {"xclap": "xclap (ours)"}
+EXTRA_NOTE = {"xclap": r"xclap (ours): the thesis method (KL contrastive loss over cross-language pairs on a projection "
+                       r"head, nearest class centroid, no CE), with the data, splits, batches and backbone of Proposed."}
 
 
 def r1(x):
@@ -56,7 +62,7 @@ def differing(hps):
     return sorted(k for k in set().union(*hps) if len({json.dumps(h.get(k), sort_keys=True) for h in hps}) > 1)
 
 
-def read_runs(runs_dir):
+def read_runs(runs_dir, systems=SYSTEMS):
     """One directory: ({(task, system): {uar|f1: [one value per seed]}}, {(task, system): [hparams
     without the seed]}, {GPU names}). Warns when the runs use different hyper-parameters."""
     sys.path.insert(0, str(ROOT))
@@ -65,7 +71,7 @@ def read_runs(runs_dir):
     vals, hps, gpus = defaultdict(lambda: defaultdict(list)), defaultdict(list), set()
     for f in sorted(Path(runs_dir).glob("*/*/run.json")):
         r = json.loads(f.read_text())
-        if r["protocol_sha256"] != sha or r.get("dev") or r.get("analysis") or r["system"] not in SYSTEMS:
+        if r["protocol_sha256"] != sha or r.get("dev") or r["system"] not in systems:
             continue
         for m in ("uar", "f1"):
             vals[(r["task"], r["system"])][m].append(r["target_test"][m])
@@ -85,7 +91,7 @@ def read_runs(runs_dir):
     return vals, hps, gpus
 
 
-def from_runs(spec):
+def from_runs(spec, systems=SYSTEMS):
     """{task: {system: {uar|f1: [mean, std (ddof 1), n]}}} over the seeds in a runs directory.
 
     `spec` may join directories with '+': a later directory replaces the cells (task, system) it
@@ -94,7 +100,7 @@ def from_runs(spec):
     hyper-parameters in which they differ from the cells they replace, and each directory's GPUs."""
     vals, hps, dirs = {}, {}, str(spec).split("+")
     for i, d in enumerate(dirs):
-        v, h, gpus = read_runs(d)
+        v, h, gpus = read_runs(d, systems)
         if i:
             replaced, added = [c for c in v if c in vals], [c for c in v if c not in vals]
             keys = sorted({k for c in replaced for k in differing(hps[c] + h[c])})
@@ -122,15 +128,15 @@ def cells(means, stds, paper=None):
         if m is None:
             out.append("--")
             continue
-        higher = paper is not None and Decimal(r1(m)) > Decimal(r1(paper[i]))
+        higher = paper is not None and paper[i] is not None and Decimal(r1(m)) > Decimal(r1(paper[i]))
         txt = rf"\textbf{{{r1(m)}}}" if higher else r1(m)
         out.append(txt + (rf"\pmstd{{{r1(sd)}}}" if sd is not None else ""))
     return out
 
 
-def notes(n_seeds):
+def notes(n_seeds, extras=()):
     """Footnote lines of the UAR table (the F1 table refers to them)."""
-    return [
+    return [EXTRA_NOTE[e] for e in extras if e in EXTRA_NOTE] + [
         rf"Repro.: mean$\pm$std over {n_seeds} seeds; test sets: EMO-DB (DE) 38, CaFE (FR) 42, "
         r"ESD (CN) 1{,}400 utterances.",
         r"Bold: reproduction higher than the paper; Upper Bound is trained on the target language (not zero-shot).",
@@ -140,40 +146,44 @@ def notes(n_seeds):
     ]
 
 
-def table(stats, metric, setting, footnotes):
+def table(stats, metric, setting, footnotes, extras=()):
     mi = 0 if metric == "uar" else 1
     name = "UAR" if metric == "uar" else "Macro-F1"
     what = f"reproduction ({setting})" if setting else "reproduction"
+    systems, n = SYSTEMS + list(extras), len(SYSTEMS) + len(extras)
+    headers = HEADER + [EXTRA_HEADER.get(e, e) for e in extras]
     lines = [r"\begin{table}[t]", r"\centering",
              rf"\caption{{{name} on the target-language test sets: {what} vs.\ paper (\%).}}",
-             rf"\label{{tab:{metric}}}", r"\small", r"\setlength{\tabcolsep}{4pt}",
-             r"\begin{tabular}{ll cccccc}", r"\toprule",
-             r"\textbf{Task} & & " + " & ".join(rf"\textbf{{{h}}}" for h in HEADER) + r" \\", r"\midrule"]
+             rf"\label{{tab:{metric}}}", r"\small", rf"\setlength{{\tabcolsep}}{{{4 if n <= 6 else 3}pt}}",
+             r"\begin{tabular}{ll " + "c" * n + "}", r"\toprule",
+             r"\textbf{Task} & & " + " & ".join(rf"\textbf{{{h}}}" for h in headers) + r" \\", r"\midrule"]
     per_system, missing = defaultdict(list), False
     for k, task in enumerate(TASKS):
         src, tgt = task.split("-")
         means, stds = [], []
-        for s in SYSTEMS:
+        for s in systems:
             c = stats.get(task, {}).get(s, {}).get(metric)
             missing |= c is None
             means.append(None if c is None else c[0])
             stds.append(None if c is None or c[2] < 2 else c[1])
             if c is not None:
                 per_system[s].append(c[0])
-        paper = [p[mi] for p in PAPER[task]]
+        paper = [p[mi] for p in PAPER[task]] + [None] * len(extras)
         lines.append(rf"\multirow{{2}}{{*}}{{{src}$\to${tgt}}} & Repro. & " + " & ".join(cells(means, stds, paper))
                      + r" \\")
-        lines.append(r" & Paper & " + " & ".join(cells(paper, [None] * 6)) + r" \\")
+        lines.append(r" & Paper & " + " & ".join(cells(paper, [None] * n)) + r" \\")
         if k in (2, 5):
             lines.append(r"\midrule")
         elif k < len(TASKS) - 1:
             lines.append(r"\addlinespace[2pt]")
-    avg = [np.mean(per_system[s]) if len(per_system[s]) == len(TASKS) else None for s in SYSTEMS]
+    avg = [np.mean(per_system[s]) if len(per_system[s]) == len(TASKS) else None for s in systems]
+    if "_avg" in stats:  # --summary with exact averages (the means above are rounded already)
+        avg = [stats["_avg"].get(s, {}).get(metric, a) for s, a in zip(systems, avg)]
     footnotes = footnotes + ([r"-- : not run (Avg.\ needs all nine tasks)."] if missing else [])
-    paper_avg = [p[mi] for p in PAPER_AVG]
+    paper_avg = [p[mi] for p in PAPER_AVG] + [None] * len(extras)
     lines += [r"\midrule",
-              r"\multirow{2}{*}{Avg.} & Repro. & " + " & ".join(cells(avg, [None] * 6, paper_avg)) + r" \\",
-              r" & Paper & " + " & ".join(cells(paper_avg, [None] * 6)) + r" \\",
+              r"\multirow{2}{*}{Avg.} & Repro. & " + " & ".join(cells(avg, [None] * n, paper_avg)) + r" \\",
+              r" & Paper & " + " & ".join(cells(paper_avg, [None] * n)) + r" \\",
               r"\bottomrule", r"\end{tabular}",
               "",  # paragraph break: the footnote goes under the table, not beside it
               r"\vspace{2pt}",
@@ -182,8 +192,8 @@ def table(stats, metric, setting, footnotes):
     return "\n".join(lines)
 
 
-def document(stats, setting, source):
-    ns = sorted({c[m][2] for t in stats.values() for c in t.values() for m in c})
+def document(stats, setting, source, extras=(), extra_notes=()):
+    ns = sorted({c[m][2] for k, t in stats.items() if k != "_avg" for c in t.values() for m in c})
     n_seeds = str(ns[0]) if len(ns) == 1 else f"{ns[0]}--{ns[-1]}" if ns else "0"
     return "\n".join([
         r"\documentclass{article}",
@@ -198,12 +208,13 @@ def document(stats, setting, source):
         "",
         "% " + "=" * 64,
         "% Zero-shot cross-lingual SER (Mi, Ma & Toda, arXiv:2606.06200)",
-        "% Table 2：復現 vs 論文，9 個 task × 6 個系統（UAR、Macro-F1 各一張）" + (f"，{setting}" if setting else ""),
+        f"% Table 2：復現 vs 論文，9 個 task × {6 + len(extras)} 個系統（UAR、Macro-F1 各一張）"
+        + (f"，{setting}" if setting else ""),
         f"% 復現為 {n_seeds.replace('--', '-')} seeds 平均；由 scripts/latex_table.py 產生，來源：{source}",
         "% " + "=" * 64,
-        table(stats, "uar", setting, notes(n_seeds)),
+        table(stats, "uar", setting, list(extra_notes) + notes(n_seeds, extras), extras),
         "",
-        table(stats, "f1", setting, [r"Same runs and notes as Table~\ref{tab:uar}."]),
+        table(stats, "f1", setting, [r"Same runs and notes as Table~\ref{tab:uar}."], extras),
         "",
         r"\end{document}",
     ])
@@ -214,12 +225,17 @@ def main():
     ap.add_argument("runs", nargs="?", default="runs")
     ap.add_argument("--summary", help="JSON {task: {system: {uar: [mean, std, n], f1: [...]}}} instead of run files")
     ap.add_argument("--setting", default="", help='shown in the captions, e.g. "fine-tuned layer selection, post hoc"')
+    ap.add_argument("--extra", nargs="*", default=[], help="analysis systems added as columns, e.g. xclap")
+    ap.add_argument("--note", action="append", default=[], help="a footnote line put first (LaTeX); repeatable")
     a = ap.parse_args()
     if a.summary:
-        stats, source = json.loads(Path(a.summary).read_text()), f"{a.summary}（彙總值，平均已四捨五入）"
+        stats = json.loads(Path(a.summary).read_text())
+        source = f"{a.summary}（伺服器印出的彙總值" + ("；Avg. 為 run.json 算出的平均）" if "_avg" in stats
+                                                     else "，平均已四捨五入）")
     else:
-        stats, source = from_runs(a.runs), " + ".join(f"{d}/*/*/run.json" for d in a.runs.split("+"))
-    print(document(stats, a.setting, source))
+        stats = from_runs(a.runs, SYSTEMS + a.extra)
+        source = " + ".join(f"{d}/*/*/run.json" for d in a.runs.split("+"))
+    print(document(stats, a.setting, source, a.extra, a.note))
 
 
 if __name__ == "__main__":
