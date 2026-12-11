@@ -532,13 +532,14 @@ speaker 分類器本身從頭照常學習。預設仍為 constant，`configs/tra
 
 論文有給、照做的設定（α、β、λ、sampler、backbone、PEFT 種類、線性分類器、SupCon 用 h）不列為候選。
 
-**待查，依序一次一項**（都是論文沒寫、我們自己定的）：
-1. GRL 強度（暖身到 1.0）。選值依據未定，等使用者決定（2026-12-11）：
-   - URDU 不能當 zero-shot 的選值依據：它是 9 個 task 的 non-target 訓練語言（train 300 句、val 20 句）。
-   - 訓練語言 val 的說話者與 train 相同，看不到 speaker 對抗的好處，大概只會選最弱的係數。
-   - 整個目標語料上 SpkAdv 幾乎不傷：w/o SupCon − B2 = −0.3（test −2.6）；Proposed 與 w/o SpkAdv 都是 73.2。
-2. speaker 分類器 hidden / dropout（256 / 0.1）。
-3. lr / 步數（3e-4 / 3000，在 dev 上用只有 CE 的 upper_bound 選的）。
+**跳過（2026-12-11，使用者選擇）**：GRL 強度、speaker 分類器 hidden / dropout（256 / 0.1）。兩項都只影響 SpkAdv：
+- 整個目標語料上 SpkAdv 幾乎不傷：w/o SupCon − B2 = −0.3（test −2.6）；Proposed 與 w/o SpkAdv 都是 73.2。差距幾乎都來自 SupCon。
+  這個判斷用到目標語料的結果，只用來決定接下來查什麼，不改任何數字。
+- 沒有乾淨的選值依據：URDU 是 9 個 task 的 non-target 訓練語言（train 300 句、val 20 句），不能當 zero-shot 的選值依據；
+  訓練語言 val 的說話者與 train 相同，看不到 speaker 對抗的好處，大概只會選最弱的係數。
+
+**待查**（論文沒寫、我們自己定的）：
+1. lr / 步數（3e-4 / 3000，在 dev 上用只有 CE 的 upper_bound 選的）。設計待使用者確認後登記。
 
 每一項都在跑之前寫好規則，只用訓練語言端或 dev 證據選值。目標語言結果並列報告，主表與 `configs/train.yaml` 不動。
 
