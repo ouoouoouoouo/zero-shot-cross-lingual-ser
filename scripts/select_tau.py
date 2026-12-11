@@ -37,6 +37,39 @@ def read(d, system, sha):
     return out
 
 
+TARGETS = ["DE", "FR", "CN"]
+
+
+def per_target_tau(specs=DEFAULT, sha=None):
+    """The tau rule applied to each target language on its own (CLAUDE.md, 2026-12-11): for target T
+    only the three X->T tasks count, whose training and val splits never contain T. Highest mean
+    training-language val over their 15 runs; ties -> the smaller tau. The registered choice above pools
+    all nine tasks, so a target's data reaches it through the other tasks' training-language val.
+    Returns ({target: tau}, {target: {tau: mean val}}); stops when a run is missing."""
+    if sha is None:
+        sys.path.insert(0, str(ROOT))
+        from xlser.protocol import load_protocol
+        sha = load_protocol(ROOT / "configs/protocol.yaml")["_sha256"]
+    runs = {}
+    for spec in specs:
+        tau, d = spec.split("=", 1)
+        runs[float(tau)] = read(d, SYSTEM, sha)
+        for r in (r for v in runs[float(tau)].values() for r in v.values()):
+            if abs(r["hparams"]["temperature"] - float(tau)) > 1e-12:
+                sys.exit(f"{d}: a run has temperature {r['hparams']['temperature']}, not {float(tau):g}")
+    chosen, means = {}, {}
+    for target in TARGETS:
+        tasks = [t for t in TASKS if t.split("-")[1] == target]
+        means[target] = {}
+        for tau in sorted(runs):
+            v = [runs[tau].get(t, {}).get(s) for t in tasks for s in SEEDS]
+            if any(r is None for r in v):
+                sys.exit(f"tau {tau:g}: {SYSTEM} runs missing for the {target}-target tasks")
+            means[target][tau] = float(np.mean([r["best_val_mean_uar"] for r in v]))
+        chosen[target] = max(means[target], key=lambda t: (round(means[target][t], 6), -t))
+    return chosen, means
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("dirs", nargs="*", default=DEFAULT, metavar="TAU=DIR")

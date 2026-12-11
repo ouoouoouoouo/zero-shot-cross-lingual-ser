@@ -218,3 +218,63 @@ def test_tau_jobs(protocol, tmp_path, monkeypatch):
     assert jobs.tau_proposed_jobs(protocol, False, selection=sel, tau_selection=tau_sel) == []
     with pytest.raises(SystemExit):
         jobs.tau_proposed_jobs(protocol, False, selection=sel, tau_selection=tmp_path / "none.json")
+
+
+def write_tau_runs(root, sha, best):
+    """proposed_no_spk runs of the tau sweep whose per-target training-language val peaks at best[target]."""
+    dirs = []
+    for tau in (0.07, 0.1, 0.2, 0.5):
+        d = root / ("runs_sens" if tau == 0.07 else f"runs_tau{tau:g}")
+        for task in ("EN-DE", "CN-DE", "FR-DE", "EN-FR", "CN-FR", "DE-FR", "EN-CN", "DE-CN", "FR-CN"):
+            for seed in jobs.SEEDS:
+                run = d / task / f"proposed_no_spk_seed{seed}"
+                run.mkdir(parents=True, exist_ok=True)
+                run.joinpath("run.json").write_text(json.dumps({
+                    "task": task, "system": "proposed_no_spk", "protocol_sha256": sha, "dev": False,
+                    "hparams": {"seed": seed, "temperature": tau},
+                    "best_val_mean_uar": 80.0 if tau == best[task.split("-")[1]] else 70.0}))
+        dirs.append(f"{tau:g}={d}")
+    return dirs
+
+
+def test_lr_jobs(protocol, tmp_path):
+    import shlex
+    import pytest
+    layers = {"EN": 5, "CN": 8, "DE": 8, "FR": 4}
+    sel = tmp_path / "sel.json"
+    sel.write_text(json.dumps({"feature_layer": layers}))
+    specs = write_tau_runs(tmp_path / "ok", protocol["_sha256"], jobs.LR_TAU)
+    js = jobs.lr_sweep_jobs(protocol, False, selection=sel, tau_specs=specs)
+    assert len(js) == 2 * len(jobs.LRS) * len(protocol["tasks"]) * len(jobs.SEEDS) == 180
+    for j in js:
+        args = shlex.split(j)
+        system, task = args[args.index("--system") + 1], args[args.index("--task") + 1]
+        lr = next(a for a in args if a.startswith("lr=")).split("=")[1]
+        assert lr in jobs.LRS and args[args.index("--out") + 1] == f"runs_lr{lr}"
+        fl = next(a for a in args if a.startswith("feature_layer="))
+        assert yaml.safe_load(fl.split("=", 1)[1]) == layers and "grl_schedule=dann" not in args
+        tau = [a for a in args if a.startswith("temperature=")]
+        if system == "baseline2":
+            assert tau == []                                     # B2 has no SupCon: default settings
+        else:
+            assert system == "proposed_no_spk" and tau == [f"temperature={jobs.LR_TAU[task[-2:]]:g}"]
+    # the per-target tau recomputed from the tau runs must be the registered one
+    bad = write_tau_runs(tmp_path / "bad", protocol["_sha256"], {"DE": 0.5, "FR": 0.5, "CN": 0.5})
+    with pytest.raises(SystemExit, match="registered"):
+        jobs.lr_sweep_jobs(protocol, False, selection=sel, tau_specs=bad)
+
+    lr_sel = tmp_path / "lr.json"
+    lr_sel.write_text(json.dumps({"cause": False, "tau": jobs.LR_TAU, "lr": {}}))
+    assert jobs.lr_proposed_jobs(protocol, False, selection=sel, lr_selection=lr_sel) == []
+    chosen = {"DE": "1e-3", "FR": "3e-4", "CN": "1e-4"}
+    lr_sel.write_text(json.dumps({"cause": True, "tau": jobs.LR_TAU,
+                                  "lr": {"proposed_no_spk": chosen, "baseline2": {"DE": "3e-4"}}}))
+    js = jobs.lr_proposed_jobs(protocol, False, selection=sel, lr_selection=lr_sel)
+    assert len(js) == len(protocol["tasks"]) * len(jobs.SEEDS)
+    for j in js:
+        args = shlex.split(j)
+        T = args[args.index("--task") + 1][-2:]
+        assert args[args.index("--system") + 1] == "proposed" and args[args.index("--out") + 1] == "runs_lr_proposed"
+        assert f"lr={chosen[T]}" in args and f"temperature={jobs.LR_TAU[T]:g}" in args and "grl_schedule=dann" in args
+    with pytest.raises(SystemExit):
+        jobs.lr_proposed_jobs(protocol, False, selection=sel, lr_selection=tmp_path / "none.json")

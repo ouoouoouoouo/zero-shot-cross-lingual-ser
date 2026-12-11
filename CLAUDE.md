@@ -539,7 +539,7 @@ speaker 分類器本身從頭照常學習。預設仍為 constant，`configs/tra
   訓練語言 val 的說話者與 train 相同，看不到 speaker 對抗的好處，大概只會選最弱的係數。
 
 **待查**（論文沒寫、我們自己定的）：
-1. lr / 步數（3e-4 / 3000，在 dev 上用只有 CE 的 upper_bound 選的）。設計待使用者確認後登記。
+1. lr / 步數（3e-4 / 3000，在 dev 上用只有 CE 的 upper_bound 選的）。已登記，見下方「lr / 步數分析」。
 
 每一項都在跑之前寫好規則，只用訓練語言端或 dev 證據選值。目標語言結果並列報告，主表與 `configs/train.yaml` 不動。
 
@@ -587,6 +587,34 @@ speaker 分類器本身從頭照常學習。預設仍為 constant，`configs/tra
 - 補記（2026-12-11，看過結果後）：登記的規則把 9 個 task 合選，德文等目標語言會經由其他 task 的訓練語言 val 間接參與。
   按目標語言分開重算（用 select_tau.py 印出的逐 task 平均）：DE 選 0.5、FR 選 0.07、CN 選 0.5；
   w/o SpkAdv − B2 = test −2.6、整個目標語料 −1.1，仍 < 0，結論不變。
+
+### lr / 步數分析（2026-12-11 登記，看到任何 lr 結果之前）
+
+要回答：lr 3e-4、3000 步是在 dev 上用只有 CE 的 upper_bound 選的。SupCon 拖累 B2，是不是因為這組設定不適合加了 SupCon 的訓練？
+
+1. **掃 lr**：
+   - 系統：`proposed_no_spk`（CE + SupCon）與 `baseline2`，用同一套規則各自選 lr。只調 SupCon 那邊的話，好處可能只是「調過 lr」。
+   - lr ∈ {1e-4, 1e-3}。3e-4 不重跑：B2 用 `runs_sens`；proposed_no_spk 用 `runs_tau0.5`（DE、CN 目標）與 `runs_sens`（FR 目標）。
+   - τ：proposed_no_spk 用按目標語言選出的值 DE 0.5、FR 0.07、CN 0.5（`jobs.py` 的 `LR_TAU`）。
+     產生 job 時會從 τ 掃描的 run 用同一條規則重算，跟登記值對不上就不產生任何 job。
+   - 其他設定與 `runs_sens` 相同：層數 EN 5 / CN 8 / DE 8 / FR 4、3000 步、warmup 100、cosine。
+   - 2 系統 × 2 lr × 9 task × 5 seeds = 180 runs，GPU 0–3（4090），同 seed 配對成立。
+   - 指令：`python scripts/jobs.py lr-sweep | python scripts/launch.py --gpus 0 1 2 3 --need-gb 12 --logdir logs/lr`
+     → `runs_lr1e-4/`、`runs_lr1e-3/`。
+2. **選 lr**：`python scripts/select_lr.py`。
+   - 每個系統、每個目標語言 T 各自選：X→T 三個 task、15 個 run 的訓練語言 val UAR（`best_val_mean_uar`）平均最高的 lr。
+   - 平手取 3e-4，其次取較小的 lr。資料不齊、lr 或 τ 對不上、或除了 lr 還有別的超參數不同，都不寫檔。
+   - 每個 lr 下兩個系統的目標語言數字（test、整個語料）照印，不參與選擇。
+   - 結果寫進 `runs_lr_selection.json`。
+3. **判讀（現在就固定）**：
+   - 兩個系統都用各自選中的 lr 時，w/o SpkAdv − B2 的 9 個 task 平均在 test UAR 和整個目標語料上都 ≥ 0 → **lr 算原因之一**。
+     這時用 proposed_no_spk 選中的 lr 與 τ 跑完整的 `proposed`（GRL 暖身），45 runs →
+     `runs_lr_proposed/`（`python scripts/jobs.py lr-proposed | python scripts/launch.py --gpus 0 1 2 3 --need-gb 12 --logdir logs/lr_p`），
+     與之前的 P − B2 並列報告。
+   - **否則 lr 排除**，`jobs.py lr-proposed` 不產生 job。
+   - 崩潰照常用 `seed_check.py runs_lr1e-4 --task T`（及 `runs_lr1e-3`）檢查，只報告，不改判讀。
+4. **步數**：固定 3000，不另外掃。只看來源端：每個系統在選中 lr 下的 45 個 run 中，
+   若超過一半的 best_step ≥ 2700（最後 10%），代表 3000 步可能不夠，步數列為下一項。`select_lr.py` 會印出比例。
 
 ## GPU 使用（2026-12-01 更新）
 
